@@ -29,6 +29,7 @@ import { createRpcClient } from "./rpc.js";
 import { createApprovalManager } from "./approvals.js";
 import { createWalletRouter } from "./wallet-router.js";
 import { routeDappRequest, type RouterDeps } from "./router.js";
+import { handleUiMessage, isUiMessage } from "./ui-messages.js";
 
 // ---------------------------------------------------------------------------
 // Wiring
@@ -66,9 +67,18 @@ const walletRouter = createWalletRouter({
 });
 
 const approvals = createApprovalManager((id) => {
-  // Phase 4 replaces this with the Svelte approval window; for now record
-  // the pending approval so the UI/qa tooling can resolve it by id.
-  console.warn("[wallitify] approval requested (no UI yet)", id);
+  // Open the focused approval window (Svelte UI, src/ui/approval).
+  const url = chrome.runtime.getURL(`src/ui/approval/approval.html?id=${encodeURIComponent(id)}`);
+  void chrome.windows.create({ url, type: "popup", width: 420, height: 640, focused: true });
+});
+
+// UI channel: popup / options / approval window.
+chrome.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse) => {
+  if (!isUiMessage(msg)) return false;
+  void handleUiMessage({ config: configStorage, permissions, registry, approvals }, msg).then(
+    sendResponse,
+  );
+  return true; // async response
 });
 
 function emitToDapp(tabId: number, corr: string, event: DappEvent): void {

@@ -7,6 +7,20 @@
  * permissions — enforcement lives in the background.
  */
 
+/**
+ * Inject the in-page stub (MAIN world) via a script tag. MV3's `world:
+ * "MAIN"` content-script option is Chrome-only; a script tag works in both
+ * Chrome and Firefox. The stub is listed in web_accessible_resources.
+ */
+function injectStub(): void {
+  const script = document.createElement("script");
+  script.src = chrome.runtime.getURL("stub.js");
+  script.async = false;
+  script.onload = () => script.remove();
+  (document.head ?? document.documentElement).prepend(script);
+}
+injectStub();
+
 const STUB_SOURCE = "wallitify-stub";
 const CONTENT_SOURCE = "wallitify-content";
 const MSG_REGISTER_PORT = "register-port";
