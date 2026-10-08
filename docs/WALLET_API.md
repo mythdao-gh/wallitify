@@ -1,0 +1,90 @@
+# Wallitify Wallet API (apiVersion 1)
+
+This is the public contract a **web wallet** (web app or userscript)
+implements to register with the Wallitify extension. It is versioned; the
+in-page stub exposes `window.wallitify.apiVersion === 1`.
+
+## Registration
+
+```ts
+interface WalletManifest {
+  name: string;              // required, 1..64 chars, display name
+  icon?: string;             // https: or data: icon URL
+  url?: string;              // informational homepage
+}
+
+interface WalletSession {
+  port: MessagePort;                       // you listen here for WalletRequests
+  ack: Promise<{ walletId: string }>;      // resolves once extension acks
+  close(): void;                           // tear down registration
+}
+
+window.wallitify.register(meta: WalletManifest): WalletSession
+```
+
+- Your wallet's **origin is observed by the extension from the registering
+  frame** — the manifest `url` is informational and cannot spoof identity.
+- The extension shows your `name` and `icon` alongside your **origin** in all
+  approval prompts.
+- Registration is per-frame. If your page reloads, register again.
+
+## Requests you receive
+
+After `ack` resolves, the extension sends `WalletRequest`s on
+`session.port`. Every request has a unique string `id`. You MUST respond on
+the same port with `{ id, result }` or `{ id, error }`.
+
+| `kind` | Fields | Expected `result` |
+|---|---|---|
+| `getAccounts` | — | `string[]` of `0x…` addresses |
+| `signMessage` | `address`, `message` (UTF-8) | `0x…` signature (personal_sign) |
+| `signTypedData` | `address`, `typedData` (EIP-712) | `0x…` signature |
+| `sendTransaction` | `address`, `tx` (EIP-1559/legacy) | `0x…` tx hash |
+| `switchChain` | `chainId` (number) | `null` |
+| `custom` | `method`, `params?` | method-specific |
+
+Respond within 5 minutes (the approval clock pauses while your own UI is
+open; the timeout is the outer bound). Unhandled kinds should return error
+`4200` (Unsupported Method).
+
+## Errors
+
+Use standard codes: `4001` user rejected, `4100` unauthorized, `4200`
+unsupported method, `-32602` invalid params, `-32603` internal. Shape:
+`{ id, error: { code, message, data? } }`.
+
+## Events the extension sends you
+
+If the extension handed you a reverse port at ack time, it delivers:
+
+| `type` | Meaning |
+|---|---|
+| `permissionRevoked` | `{ dappOrigin, accounts }` — a dapp's grants were revoked |
+| `chainChanged` | `{ chainId }` — the merged provider's active chain changed |
+| `disconnect` | Extension is tearing your session down |
+
+## Using the SDK (recommended)
+
+```ts
+import { registerWallet, getSigner, getProvider } from "@wallitify/sdk";
+
+const { session, walletId } = await registerWallet({
+  name: "My Wallet",
+  icon: "https://mywallet.example/icon.png",
+  handler: async (req) => { /* see table above */ },
+});
+
+// Optional ethers adapters for YOUR side (custody stays with you):
+import { requestOverPort } from "@wallitify/sdk";
+const request = requestOverPort(session.port);
+const signer = getSigner(request, "0xYourAddress"); // ethers.Signer
+```
+
+The SDK validates every inbound request against the versioned zod schema
+before your handler runs, and serializes errors with correct codes.
+
+## Userscripts (no build step)
+
+See `examples/userscript-wallet/wallitify-demo-wallet.user.js` — the raw API
+needs no SDK and no dependencies. Poll for `window.wallitify` at
+`document-start`, register, and listen on `session.port`.
