@@ -1,0 +1,209 @@
+/**
+ * Background service worker entry: wires registry, permissions, aggregator,
+ * RPC, approvals, and the wallet router together, and serves content-script
+ * ports. All permission enforcement happens in router.ts — this file is
+ * plumbing only.
+ *
+ * Content-script protocol (over chrome.runtime.Port "wallitify-tab"):
+ *   -> { kind: "register", corr, meta, pageOrigin }   wallet registration
+ *   -> { kind: "dapp",     corr, meta, pageOrigin }   dapp provider attach
+ *   -> { kind: <relayed>,  corr, data }               port messages
+ *   <- { kind: "register-ack", data: { walletId } }
+ *   <- { kind: "wallet-request", corr, data }         WalletRequest to wallet
+ *   <- { kind: "dapp-response", corr, data }          DappResponse to dapp
+ *   <- { kind: "dapp-event", corr, data }             DappEvent to dapp
+ */
+import {
+  WalletManifestSchema,
+  WalletResponseSchema,
+  nextId,
+  type WalletRequest,
+  type DappRequest,
+  type DappEvent,
+} from "@wallitify/protocol";
+import { createRegistry } from "./registry.js";
+import { chromePermissionStore } from "./permissions.js";
+import { createAggregator } from "./aggregator.js";
+import { chromeConfigStorage } from "./config.js";
+import { createRpcClient } from "./rpc.js";
+import { createApprovalManager } from "./approvals.js";
+import { createWalletRouter } from "./wallet-router.js";
+import { routeDappRequest, type RouterDeps } from "./router.js";
+
+// ---------------------------------------------------------------------------
+// Wiring
+// ---------------------------------------------------------------------------
+
+const registry = createRegistry({
+  onDisconnected: () => {
+    void broadcastAccountsChanged();
+  },
+});
+const permissions = chromePermissionStore();
+const configStorage = chromeConfigStorage();
+const aggregator = createAggregator({
+  registry,
+  permissions,
+  getConfig: () => configStorage.get(),
+});
+
+interface TabSession {
+  port: chrome.runtime.Port;
+  pageOrigin: string;
+  channels: Map<string, "wallet" | "dapp">;
+  /** wallet corr -> registry id */
+  walletIds: Map<string, string>;
+  /** dapp corr -> dapp origin (set at channel open) */
+  dappOrigins: Map<string, string>;
+}
+
+const tabs = new Map<number, TabSession>();
+
+const walletRouter = createWalletRouter({
+  sendToWallet(tabId, corr, req) {
+    tabs.get(tabId)?.port.postMessage({ kind: "wallet-request", corr, data: req });
+  },
+});
+
+const approvals = createApprovalManager((id) => {
+  // Phase 4 replaces this with the Svelte approval window; for now record
+  // the pending approval so the UI/qa tooling can resolve it by id.
+  console.warn("[wallitify] approval requested (no UI yet)", id);
+});
+
+function emitToDapp(tabId: number, corr: string, event: DappEvent): void {
+  tabs.get(tabId)?.port.postMessage({ kind: "dapp-event", corr, data: event });
+}
+
+const routerDeps: RouterDeps = {
+  registry,
+  permissions,
+  aggregator,
+  getConfig: () => configStorage.get(),
+  rpcCall: async (method, params) => {
+    const cfg = await configStorage.get();
+    const client = createRpcClient({ urls: [cfg.rpcUrl, ...cfg.fallbackRpcUrls] });
+    return client.call(method, params);
+  },
+  walletRouter,
+  approvals,
+  emitToDapp,
+  dappOrigin: (tabId, corr) => tabs.get(tabId)?.dappOrigins.get(corr) ?? null,
+  walletChannel: (walletId) => {
+    for (const [tabId, session] of tabs) {
+      for (const [corr, id] of session.walletIds) {
+        if (id === walletId) return { tabId, corr };
+      }
+    }
+    return null;
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Port serving
+// ---------------------------------------------------------------------------
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "wallitify-tab") return;
+  const tabId = port.sender?.tab?.id;
+  if (tabId === undefined) return;
+
+  const session: TabSession = {
+    port,
+    pageOrigin: "",
+    channels: new Map(),
+    walletIds: new Map(),
+    dappOrigins: new Map(),
+  };
+  tabs.set(tabId, session);
+
+  port.onMessage.addListener((msg: unknown) => {
+    void handleTabMessage(tabId, session, msg).catch((err: unknown) => {
+      console.error("[wallitify] tab message error", err);
+    });
+  });
+
+  port.onDisconnect.addListener(() => {
+    for (const [corr, walletId] of session.walletIds) {
+      registry.disconnect(walletId);
+      walletRouter.dropChannel(tabId, corr);
+    }
+    tabs.delete(tabId);
+  });
+});
+
+async function handleTabMessage(tabId: number, session: TabSession, msg: unknown): Promise<void> {
+  const m = msg as { kind?: string; corr?: string; meta?: unknown; pageOrigin?: string; data?: unknown };
+  if (typeof m.kind !== "string" || typeof m.corr !== "string") return;
+  if (typeof m.pageOrigin === "string") session.pageOrigin = m.pageOrigin;
+
+  switch (m.kind) {
+    case "register": {
+      const parsed = WalletManifestSchema.safeParse(m.meta);
+      if (!parsed.success) return;
+      const cfg = await configStorage.get();
+      const walletOrigin = session.pageOrigin;
+      if (!walletOrigin || registry.isBlocked(walletOrigin, cfg.blockedWalletOrigins)) return;
+
+      const wallet = registry.register({
+        id: `${tabId}:${m.corr}`,
+        origin: walletOrigin,
+        name: parsed.data.name,
+        ...(parsed.data.icon !== undefined ? { icon: parsed.data.icon } : {}),
+        ...(parsed.data.url !== undefined ? { url: parsed.data.url } : {}),
+      });
+      session.channels.set(m.corr, "wallet");
+      session.walletIds.set(m.corr, wallet.id);
+      session.port.postMessage({ kind: "register-ack", data: { walletId: wallet.id } });
+      void primeWalletAccounts(tabId, m.corr, wallet.id);
+      return;
+    }
+
+    case "dapp": {
+      session.channels.set(m.corr, "dapp");
+      session.dappOrigins.set(m.corr, session.pageOrigin);
+      const cfg = await configStorage.get();
+      emitToDapp(tabId, m.corr, { type: "connect", info: { chainId: `0x${cfg.chainId.toString(16)}` } });
+      return;
+    }
+
+    default: {
+      const role = session.channels.get(m.corr);
+      if (role === "wallet") {
+        const res = WalletResponseSchema.safeParse(m.data);
+        if (res.success) walletRouter.resolveWalletResponse(tabId, m.corr, res.data);
+      } else if (role === "dapp") {
+        await routeDappRequest(routerDeps, tabId, m.corr, m.data as DappRequest, (response) => {
+          session.port.postMessage({ kind: "dapp-response", corr: m.corr, data: response });
+        });
+      }
+    }
+  }
+}
+
+async function primeWalletAccounts(tabId: number, corr: string, walletId: string): Promise<void> {
+  const req: WalletRequest = { id: nextId(), kind: "getAccounts" };
+  try {
+    const result = await walletRouter.sendWalletRequest(tabId, corr, req);
+    if (Array.isArray(result)) {
+      registry.setAccounts(walletId, result.filter((a): a is string => typeof a === "string"));
+    }
+  } catch {
+    // wallet may reject getAccounts before user unlocks; accounts stay empty
+  }
+}
+
+async function broadcastAccountsChanged(): Promise<void> {
+  for (const [tabId, session] of tabs) {
+    for (const [corr, role] of session.channels) {
+      if (role !== "dapp") continue;
+      const origin = session.dappOrigins.get(corr);
+      if (!origin) continue;
+      const merged = await aggregator.mergedAccounts(origin);
+      emitToDapp(tabId, corr, {
+        type: "accountsChanged",
+        accounts: merged.map((m) => m.address) as `0x${string}`[],
+      });
+    }
+  }
+}

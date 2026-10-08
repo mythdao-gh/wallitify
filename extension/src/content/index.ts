@@ -1,9 +1,10 @@
 /**
- * Wallitify content script (ISOLATED world). Dumb bridge only:
- *   stub (page) --postMessage+transfer--> content script --runtime.Port--> background
+ * Wallitify content script (ISOLATED world). Dumb relay bridge only:
+ *   stub (page) --postMessage+MessagePort--> content script --runtime.Port--> background
  *
- * No business logic, no permissions. Every message is forwarded verbatim;
- * the background enforces everything.
+ * Background messages arrive with a `corr` tag identifying the page port;
+ * we look the port up and pump the payload onto it. No business logic, no
+ * permissions — enforcement lives in the background.
  */
 
 const STUB_SOURCE = "wallitify-stub";
@@ -20,26 +21,17 @@ interface PortEnvelope {
   data?: unknown;
 }
 
-/** One background Port per tab, used for all wallet+dapp traffic. */
+interface BgMessage {
+  kind?: string;
+  corr?: string;
+  data?: unknown;
+}
+
 let bgPort: chrome.runtime.Port | null = null;
 
-function ensureBgPort(): chrome.runtime.Port {
-  if (bgPort) return bgPort;
-  bgPort = chrome.runtime.connect({ name: "wallitify-tab" });
-  bgPort.onDisconnect.addListener(() => {
-    bgPort = null;
-  });
-  bgPort.onMessage.addListener((msg: unknown) => {
-    // background -> page: acks and wallet events
-    const m = msg as { kind?: string; data?: unknown };
-    if (m?.kind === MSG_REGISTER_ACK) {
-      postToPage({ source: CONTENT_SOURCE, type: MSG_REGISTER_ACK, data: m.data });
-    } else if (m?.kind === MSG_WALLET_EVENT) {
-      postToPage({ source: CONTENT_SOURCE, type: MSG_WALLET_EVENT, data: m.data });
-    }
-  });
-  return bgPort;
-}
+/** corr -> page-side MessagePort owned by this content script. */
+const pagePorts = new Map<string, MessagePort>();
+let nextCorr = 0;
 
 function postToPage(env: PortEnvelope, ports?: MessagePort[]): void {
   if (ports && ports.length > 0) {
@@ -49,9 +41,50 @@ function postToPage(env: PortEnvelope, ports?: MessagePort[]): void {
   }
 }
 
-/** Counterpart registry of page-side ports by correlation id. */
-const pagePorts = new Map<string, MessagePort>();
-let nextCorr = 0;
+function handleBgMessage(msg: unknown): void {
+  const m = msg as BgMessage;
+  if (typeof m?.kind !== "string") return;
+
+  // Page-directed envelopes (no port correlation).
+  if (m.kind === MSG_REGISTER_ACK) {
+    postToPage({ source: CONTENT_SOURCE, type: MSG_REGISTER_ACK, data: m.data });
+    return;
+  }
+  if (m.kind === MSG_WALLET_EVENT) {
+    postToPage({ source: CONTENT_SOURCE, type: MSG_WALLET_EVENT, data: m.data });
+    return;
+  }
+
+  // Correlated port relays: wallet-request, dapp-response, dapp-event.
+  if (typeof m.corr !== "string") return;
+  const port = pagePorts.get(m.corr);
+  if (!port) return;
+  try {
+    port.postMessage(m.data);
+  } catch {
+    pagePorts.delete(m.corr);
+  }
+}
+
+function ensureBgPort(): chrome.runtime.Port {
+  if (bgPort) return bgPort;
+  bgPort = chrome.runtime.connect({ name: "wallitify-tab" });
+  bgPort.onDisconnect.addListener(() => {
+    bgPort = null;
+    // Fail all page ports so pending stub requests reject.
+    for (const [corr, port] of pagePorts) {
+      try {
+        port.postMessage({ id: undefined, type: "disconnect", error: { code: 4900, message: "Extension disconnected" } });
+        port.close();
+      } catch {
+        // already closed
+      }
+      pagePorts.delete(corr);
+    }
+  });
+  bgPort.onMessage.addListener(handleBgMessage);
+  return bgPort;
+}
 
 window.addEventListener("message", (event: MessageEvent) => {
   if (event.source !== window) return;
@@ -65,23 +98,21 @@ window.addEventListener("message", (event: MessageEvent) => {
   const corr = `corr:${nextCorr++}`;
   pagePorts.set(corr, port);
 
-  // Relay everything arriving on the page port to the background.
+  // Relay everything arriving on the page port up to the background.
   port.onmessage = (e: MessageEvent) => {
     try {
-      ensureBgPort().postMessage({ kind: env.type, corr, data: e.data });
+      ensureBgPort().postMessage({ kind: "relay", corr, data: e.data });
     } catch {
       // background went away; drop
     }
   };
   port.start();
 
-  // Register with the background so it can correlate the registration.
+  // Announce the channel so the background can classify it.
   ensureBgPort().postMessage({
-    kind: env.type === MSG_REGISTER_PORT ? "register" : "dapp",
+    kind: env.type === MSG_REGISTER_PORT ? "register" : env.type === MSG_DAPP_PORT ? "dapp" : "relay",
     corr,
     meta: env.meta,
     pageOrigin: window.location.origin,
   });
 });
-
-// background -> page port relay is handled in ensureBgPort.onMessage above.
