@@ -1,0 +1,19 @@
+{
+  "name": "@wallitify/extension",
+  "version": "0.1.0",
+  "description": "Wallitify browser extension: registry, permissions, aggregator, Svelte UI.",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@wallitify/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.300",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
