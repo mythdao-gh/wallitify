@@ -9,7 +9,11 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   },
-  "keywords": ["wallet", "eip-1193", "browser-extension"],
+  "keywords": [
+    "wallet",
+    "eip-1193",
+    "browser-extension"
+  ],
   "license": "MIT",
   "devEngines": {
     "packageManager": {
@@ -17,5 +21,8 @@
       "version": "^11.8.0",
       "onFail": "download"
     }
+  },
+  "devDependencies": {
+    "playwright": "^1.64.0"
   }
 }

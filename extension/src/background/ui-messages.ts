@@ -13,6 +13,11 @@ export interface UiDeps {
   permissions: PermissionStore;
   registry: WalletRegistry;
   approvals: ApprovalManager;
+  /**
+   * Called after any revocation so the background can push accountsChanged
+   * to the affected dapp's open channels.
+   */
+  notifyRevocation?: (dappOrigin: string) => void | Promise<void>;
 }
 
 export interface UiState {
@@ -87,9 +92,11 @@ export async function handleUiMessage(deps: UiDeps, msg: UiMessage): Promise<UiR
     }
     case "revoke":
       await deps.permissions.revoke(msg.dappOrigin, msg.walletOrigin, msg.account);
+      await deps.notifyRevocation?.(msg.dappOrigin);
       return { ok: true };
     case "revokeAll":
       await deps.permissions.revokeAll(msg.dappOrigin);
+      await deps.notifyRevocation?.(msg.dappOrigin);
       return { ok: true };
     case "getApproval": {
       const pending = deps.approvals.pending();

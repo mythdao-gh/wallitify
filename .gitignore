@@ -3,3 +3,5 @@ dist/
 dist-types/
 *.tsbuildinfo
 extension/public/stub.js
+test-results/
+playwright-report/

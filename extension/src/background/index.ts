@@ -75,9 +75,16 @@ const approvals = createApprovalManager((id) => {
 // UI channel: popup / options / approval window.
 chrome.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse) => {
   if (!isUiMessage(msg)) return false;
-  void handleUiMessage({ config: configStorage, permissions, registry, approvals }, msg).then(
-    sendResponse,
-  );
+  void handleUiMessage(
+    {
+      config: configStorage,
+      permissions,
+      registry,
+      approvals,
+      notifyRevocation: (dappOrigin) => broadcastAccountsChangedFor(dappOrigin),
+    },
+    msg,
+  ).then(sendResponse);
   return true; // async response
 });
 
@@ -204,16 +211,27 @@ async function primeWalletAccounts(tabId: number, corr: string, walletId: string
 }
 
 async function broadcastAccountsChanged(): Promise<void> {
+  for (const origin of dappOriginsWithChannels()) {
+    await broadcastAccountsChangedFor(origin);
+  }
+}
+
+function dappOriginsWithChannels(): string[] {
+  const origins = new Set<string>();
+  for (const session of tabs.values()) {
+    for (const origin of session.dappOrigins.values()) origins.add(origin);
+  }
+  return [...origins];
+}
+
+async function broadcastAccountsChangedFor(origin: string): Promise<void> {
+  const merged = await aggregator.mergedAccounts(origin);
+  const accounts = merged.map((m) => m.address) as `0x${string}`[];
   for (const [tabId, session] of tabs) {
     for (const [corr, role] of session.channels) {
       if (role !== "dapp") continue;
-      const origin = session.dappOrigins.get(corr);
-      if (!origin) continue;
-      const merged = await aggregator.mergedAccounts(origin);
-      emitToDapp(tabId, corr, {
-        type: "accountsChanged",
-        accounts: merged.map((m) => m.address) as `0x${string}`[],
-      });
+      if (session.dappOrigins.get(corr) !== origin) continue;
+      emitToDapp(tabId, corr, { type: "accountsChanged", accounts });
     }
   }
 }
