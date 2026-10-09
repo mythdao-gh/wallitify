@@ -1,5 +1,5 @@
 {
-  "name": "wallitify",
+  "name": "wallitify-workspace",
   "private": true,
   "version": "0.0.0",
   "description": "Web wallets register themselves; one merged injected wallet per page.",

@@ -9,4 +9,4 @@ export {
   WallitifySigner,
   type SessionRequest,
 } from "./ethers.js";
-export type { WalletRequest, WalletEvent } from "@wallitify/protocol";
+export type { WalletRequest, WalletEvent } from "@gkgo/wallet-protocol";

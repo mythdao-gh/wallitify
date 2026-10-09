@@ -31,5 +31,5 @@ needed.
 
 `window.wallitify.register()` and the injected provider are
 transport-agnostic; only the content script knows about the relay. Wire shapes
-are defined in `@wallitify/protocol` and validated with zod at the background
+are defined in `@gkgo/wallet-protocol` and validated with zod at the background
 boundary.

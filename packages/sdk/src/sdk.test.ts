@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { serveSession } from "./session.js";
 import { toEip1193, requestOverPort, WallitifySigner, type SessionRequest } from "./ethers.js";
 import { registerWallet } from "./register.js";
-import { ProtocolError, type WalletRequest, type WalletResponse } from "@wallitify/protocol";
+import { ProtocolError, type WalletRequest, type WalletResponse } from "@gkgo/wallet-protocol";
 
 /** Flush the async port pump. */
 function flush(): Promise<void> {

@@ -1,5 +1,5 @@
 {
-  "name": "@wallitify/protocol",
+  "name": "@gkgo/wallet-protocol",
   "version": "0.1.0",
   "description": "Shared, versioned wire protocol schemas for Wallitify.",
   "type": "module",
@@ -19,5 +19,8 @@
   "devDependencies": {
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -1,5 +1,5 @@
 {
-  "name": "@wallitify/stub",
+  "name": "@gkgo/wallet-stub",
   "version": "0.1.0",
   "description": "Dependency-free in-page stub: registration API + injected provider shell, MessagePort-based.",
   "type": "module",
@@ -18,5 +18,8 @@
     "jsdom": "^25.0.0",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -20,7 +20,7 @@ import {
   type WalletRequest,
   type DappRequest,
   type DappEvent,
-} from "@wallitify/protocol";
+} from "@gkgo/wallet-protocol";
 import { createRegistry } from "./registry.js";
 import { chromePermissionStore } from "./permissions.js";
 import { createAggregator } from "./aggregator.js";

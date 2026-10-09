@@ -1,7 +1,7 @@
 /**
  * registerWallet: the one-call entry point for web wallets and userscripts.
  *
- *   import { registerWallet } from "@wallitify/sdk";
+ *   import { registerWallet } from "@gkgo/wallet-sdk";
  *   const session = await registerWallet({
  *     name: "My Wallet",
  *     icon: "https://mywallet.example/icon.png",
@@ -11,7 +11,7 @@
  * The SDK talks to window.wallitify (the extension's in-page stub). If the
  * extension is not installed, registerWallet rejects after a short timeout.
  */
-import type { WalletRequest } from "@wallitify/protocol";
+import type { WalletRequest } from "@gkgo/wallet-protocol";
 import { serveSession, type Session, type SessionOptions } from "./session.js";
 
 export interface RegisterOptions extends SessionOptions {

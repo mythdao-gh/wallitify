@@ -6,7 +6,7 @@ import { createAggregator } from "./aggregator.js";
 import { memoryConfigStorage } from "./config.js";
 import { createWalletRouter } from "./wallet-router.js";
 import { createApprovalManager } from "./approvals.js";
-import { ErrorCodes, type DappRequest, type DappResponse, type WalletRequest } from "@wallitify/protocol";
+import { ErrorCodes, type DappRequest, type DappResponse, type WalletRequest } from "@gkgo/wallet-protocol";
 
 const A1 = "0x1111111111111111111111111111111111111111";
 const A2 = "0x2222222222222222222222222222222222222222";

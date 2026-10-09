@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { Wallet } from "ethers";
-  import { registerWallet } from "@wallitify/sdk";
-  import type { WalletRequest } from "@wallitify/sdk";
+  import { registerWallet } from "@gkgo/wallet-sdk";
+  import type { WalletRequest } from "@gkgo/wallet-sdk";
 
   // Demo wallet: one deterministic key. NEVER do this in a real wallet.
   const demoWallet = Wallet.createRandom();

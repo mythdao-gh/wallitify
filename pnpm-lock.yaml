@@ -203,7 +203,7 @@ importers:
 
   examples/demo-wallet:
     dependencies:
-      '@wallitify/sdk':
+      '@gkgo/wallet-sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
       ethers:
@@ -225,7 +225,7 @@ importers:
 
   extension:
     dependencies:
-      '@wallitify/protocol':
+      '@gkgo/wallet-protocol':
         specifier: workspace:*
         version: link:../packages/protocol
       m3-svelte:
@@ -272,7 +272,7 @@ importers:
 
   packages/sdk:
     dependencies:
-      '@wallitify/protocol':
+      '@gkgo/wallet-protocol':
         specifier: workspace:*
         version: link:../protocol
       ethers:

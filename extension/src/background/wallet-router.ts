@@ -8,7 +8,7 @@ import {
   ProtocolError,
   type WalletRequest,
   type WalletResponse,
-} from "@wallitify/protocol";
+} from "@gkgo/wallet-protocol";
 
 export const WALLET_REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
 

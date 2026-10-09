@@ -10,7 +10,7 @@ import {
   type WalletRequest,
   type WalletResponse,
   type WalletEvent,
-} from "@wallitify/protocol";
+} from "@gkgo/wallet-protocol";
 
 export type WalletHandler = (req: WalletRequest) => Promise<unknown>;
 

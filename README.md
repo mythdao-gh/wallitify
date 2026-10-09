@@ -28,8 +28,8 @@ See [`PLAN.md`](./PLAN.md) for the architecture and phases,
 pnpm install
 pnpm -r test           # unit tests (protocol, stub, background, sdk)
 pnpm -r typecheck      # tsc + svelte-check
-pnpm --filter @wallitify/extension build      # build extension into extension/dist
-pnpm --filter @wallitify/extension test:e2e   # Playwright: real Chromium + built extension
+pnpm --filter @gkgo/extension build      # build extension into extension/dist
+pnpm --filter @gkgo/extension test:e2e   # Playwright: real Chromium + built extension
 ```
 
 Load `extension/dist` as an unpacked extension (chrome://extensions →

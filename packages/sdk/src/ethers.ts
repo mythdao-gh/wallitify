@@ -21,8 +21,8 @@ import {
   type TypedDataDomain,
   type TypedDataField,
 } from "ethers";
-import type { WalletRequest } from "@wallitify/protocol";
-import { ErrorCodes, ProtocolError } from "@wallitify/protocol";
+import type { WalletRequest } from "@gkgo/wallet-protocol";
+import { ErrorCodes, ProtocolError } from "@gkgo/wallet-protocol";
 
 /** Minimal request fn extracted from a live session. */
 export type SessionRequest = (req: WalletRequest) => Promise<unknown>;

@@ -66,7 +66,7 @@ If the extension handed you a reverse port at ack time, it delivers:
 ## Using the SDK (recommended)
 
 ```ts
-import { registerWallet, getSigner, getProvider } from "@wallitify/sdk";
+import { registerWallet, getSigner, getProvider } from "@gkgo/wallet-sdk";
 
 const { session, walletId } = await registerWallet({
   name: "My Wallet",
@@ -75,7 +75,7 @@ const { session, walletId } = await registerWallet({
 });
 
 // Optional ethers adapters for YOUR side (custody stays with you):
-import { requestOverPort } from "@wallitify/sdk";
+import { requestOverPort } from "@gkgo/wallet-sdk";
 const request = requestOverPort(session.port);
 const signer = getSigner(request, "0xYourAddress"); // ethers.Signer
 ```

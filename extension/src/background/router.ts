@@ -18,7 +18,7 @@ import {
   type DappEvent,
   type WalletRequest,
   type TransactionLike,
-} from "@wallitify/protocol";
+} from "@gkgo/wallet-protocol";
 import type { WalletRegistry } from "./registry.js";
 import type { PermissionStore } from "./permissions.js";
 import type { Aggregator, MergedAccount } from "./aggregator.js";
