@@ -1,0 +1,160 @@
+/**
+ * signerAdapter: translation layer from raw key(s) / signer objects to a
+ * Wallitify WalletHandler. Custody stays wherever the SignerAccount
+ * implementation keeps it — this adapter only formats calls.
+ */
+import {
+  JsonRpcProvider,
+  Transaction,
+  type Provider,
+  type TransactionRequest,
+  type TypedDataDomain,
+  type TypedDataField,
+} from "ethers";
+import {
+  ErrorCodes,
+  ProtocolError,
+  type TransactionLike,
+  type WalletRequest,
+} from "@gkgo/wallet-protocol";
+
+/** Minimal signing surface an account must provide. */
+export interface SignerAccount {
+  readonly address: string;
+  signMessage(message: string | Uint8Array): Promise<string>;
+  signTypedData(
+    domain: TypedDataDomain,
+    types: Record<string, TypedDataField[]>,
+    value: Record<string, unknown>,
+  ): Promise<string>;
+  /** Optional; required for sendTransaction support. */
+  signTransaction?(tx: TransactionRequest): Promise<string>;
+}
+
+export interface SignerAdapterOptions {
+  accounts: SignerAccount[];
+  /** Provider used to populate and broadcast sendTransaction. */
+  rpc?: Provider;
+  /** Chain the signer operates on; switchChain accepts only this. */
+  chainId?: number;
+}
+
+/**
+ * Structural subtype of ethers Wallet/HDNodeWallet — matched by shape so any
+ * ethers wallet flavor works without private-field class identity issues.
+ */
+export interface EthersWalletLike {
+  readonly address: string;
+  signMessage(message: string | Uint8Array): Promise<string>;
+  signTypedData(
+    domain: TypedDataDomain,
+    types: Record<string, TypedDataField[]>,
+    value: Record<string, unknown>,
+  ): Promise<string>;
+  signTransaction(tx: TransactionRequest): Promise<string>;
+}
+
+/** Wrap an ethers-like wallet as a SignerAccount. */
+export function fromEthersWallet(wallet: EthersWalletLike): SignerAccount {
+  return {
+    address: wallet.address,
+    signMessage: (m) => wallet.signMessage(m),
+    signTypedData: (d, t, v) => wallet.signTypedData(d, t, v),
+    signTransaction: (tx) => wallet.signTransaction(tx),
+  };
+}
+
+function findAccount(accounts: SignerAccount[], address: string): SignerAccount {
+  const acct = accounts.find((a) => a.address.toLowerCase() === address.toLowerCase());
+  if (!acct) {
+    throw new ProtocolError(ErrorCodes.InvalidParams, `unknown account: ${address}`);
+  }
+  return acct;
+}
+
+export function signerAdapter(opts: SignerAdapterOptions): (req: WalletRequest) => Promise<unknown> {
+  const { accounts, rpc } = opts;
+
+  return async (req: WalletRequest): Promise<unknown> => {
+    switch (req.kind) {
+      case "getAccounts":
+        return accounts.map((a) => a.address);
+
+      case "signMessage":
+        return findAccount(accounts, req.address).signMessage(req.message);
+
+      case "signTypedData": {
+        const acct = findAccount(accounts, req.address);
+        return acct.signTypedData(req.typedData.domain, req.typedData.types, req.typedData.message);
+      }
+
+      case "sendTransaction": {
+        const acct = findAccount(accounts, req.address);
+        if (!acct.signTransaction) {
+          throw new ProtocolError(ErrorCodes.UnsupportedMethod, "account cannot sign transactions");
+        }
+        if (!rpc) {
+          throw new ProtocolError(ErrorCodes.InternalError, "signerAdapter: no rpc provider configured");
+        }
+        const tx = await populate(rpc, acct.address, req.tx);
+        const signed = await acct.signTransaction(tx);
+        const parsed = Transaction.from(signed);
+        if (!parsed.hash) {
+          throw new ProtocolError(ErrorCodes.InternalError, "signed transaction has no hash");
+        }
+        await rpc.broadcastTransaction(signed);
+        return parsed.hash;
+      }
+
+      case "switchChain":
+        if (opts.chainId !== undefined && req.chainId === opts.chainId) return null;
+        throw new ProtocolError(ErrorCodes.ChainDisconnected, `unsupported chain: ${req.chainId}`);
+
+      case "custom":
+        throw new ProtocolError(ErrorCodes.UnsupportedMethod, `unsupported method: ${req.method}`);
+    }
+  };
+}
+
+async function populate(
+  rpc: Provider,
+  from: string,
+  tx: TransactionLike,
+): Promise<TransactionRequest> {
+  const req: TransactionRequest = { from };
+  if (tx.to !== undefined) req.to = tx.to;
+  if (tx.value !== undefined) req.value = BigInt(tx.value);
+  if (tx.data !== undefined) req.data = tx.data;
+
+  const network = await rpc.getNetwork();
+  req.chainId = network.chainId;
+
+  const [nonce, feeData, gasLimit] = await Promise.all([
+    rpc.getTransactionCount(from, "pending"),
+    rpc.getFeeData(),
+    rpc.estimateGas(req),
+  ]);
+  req.nonce = nonce;
+  req.gasLimit = gasLimit;
+  if (tx.maxFeePerGas !== undefined && tx.maxPriorityFeePerGas !== undefined) {
+    req.maxFeePerGas = BigInt(tx.maxFeePerGas);
+    req.maxPriorityFeePerGas = BigInt(tx.maxPriorityFeePerGas);
+    req.type = 2;
+  } else if (feeData.maxFeePerGas !== null && feeData.maxPriorityFeePerGas !== null) {
+    req.maxFeePerGas = feeData.maxFeePerGas;
+    req.maxPriorityFeePerGas = feeData.maxPriorityFeePerGas;
+    req.type = 2;
+  } else if (tx.gasPrice !== undefined) {
+    req.gasPrice = BigInt(tx.gasPrice);
+    req.type = 0;
+  } else if (feeData.gasPrice !== null) {
+    req.gasPrice = feeData.gasPrice;
+    req.type = 0;
+  }
+  return req;
+}
+
+/** Read-only provider pointed at a plain RPC URL (config global RPC). */
+export function rpcProvider(url: string): JsonRpcProvider {
+  return new JsonRpcProvider(url);
+}

@@ -2,37 +2,21 @@
   import { onMount } from "svelte";
   import { Wallet } from "ethers";
   import { registerWallet } from "@gkgo/wallet-sdk";
-  import type { WalletRequest } from "@gkgo/wallet-sdk";
+  import { signerAdapter, fromEthersWallet } from "@gkgo/wallet-sdk";
 
-  // Demo wallet: one deterministic key. NEVER do this in a real wallet.
+  // Demo wallet: one random key. NEVER do this in a real wallet.
   const demoWallet = Wallet.createRandom();
+
+  // The handler is now the shared signer->wallet translation layer.
+  const handler = signerAdapter({ accounts: [fromEthersWallet(demoWallet)], chainId: 1 });
 
   let status = $state<"connecting" | "registered" | "failed">("connecting");
   let walletId = $state("");
   let log = $state<string[]>([]);
 
-  async function handle(req: WalletRequest): Promise<unknown> {
-    log = [...log, `${req.kind} (${req.id})`];
-    switch (req.kind) {
-      case "getAccounts":
-        return [demoWallet.address];
-      case "signMessage":
-        return demoWallet.signMessage(req.message);
-      case "signTypedData":
-        return demoWallet.signTypedData(
-          req.typedData.domain,
-          req.typedData.types,
-          req.typedData.message,
-        );
-      case "custom":
-        throw new Error(`unsupported custom method: ${req.method}`);
-      default:
-        throw new Error(`unsupported: ${req.kind}`);
-    }
-  }
-
   onMount(() => {
-    registerWallet({ name: "Demo Svelte Wallet", handler: handle })
+    log = [...log, "handler: signerAdapter (from @gkgo/wallet-adapters)"];
+    registerWallet({ name: "Demo Svelte Wallet", handler })
       .then(({ walletId: id }) => {
         walletId = id;
         status = "registered";

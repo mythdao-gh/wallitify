@@ -15,6 +15,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@gkgo/wallet-adapters": "workspace:*",
     "@gkgo/wallet-protocol": "workspace:*",
     "ethers": "^6.13.0"
   },

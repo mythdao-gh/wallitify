@@ -9,4 +9,13 @@ export {
   WallitifySigner,
   type SessionRequest,
 } from "./ethers.js";
+// Re-exported from @gkgo/wallet-adapters: the signer->wallet translation
+// layer now lives there; these stay for backward compatibility.
+export {
+  signerAdapter,
+  fromEthersWallet,
+  rpcProvider,
+  type SignerAccount,
+  type SignerAdapterOptions,
+} from "@gkgo/wallet-adapters";
 export type { WalletRequest, WalletEvent } from "@gkgo/wallet-protocol";

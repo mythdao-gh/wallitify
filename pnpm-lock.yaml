@@ -257,6 +257,25 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@22.7.5)(jsdom@25.0.1)
 
+  packages/adapters:
+    dependencies:
+      '@gkgo/wallet-protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      ethers:
+        specifier: ^6.13.0
+        version: 6.17.0
+    devDependencies:
+      jsdom:
+        specifier: ^25.0.0
+        version: 25.0.1
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.7.5)(jsdom@25.0.1)
+
   packages/protocol:
     dependencies:
       zod:
@@ -272,6 +291,9 @@ importers:
 
   packages/sdk:
     dependencies:
+      '@gkgo/wallet-adapters':
+        specifier: workspace:*
+        version: link:../adapters
       '@gkgo/wallet-protocol':
         specifier: workspace:*
         version: link:../protocol

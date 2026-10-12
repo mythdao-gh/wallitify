@@ -1,0 +1,30 @@
+{
+  "name": "@gkgo/wallet-adapters",
+  "version": "0.1.0",
+  "description": "Translation layers into the Wallitify wallet handler: signer->wallet and smart-wallet->wallet (ERC-4337).",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./signer": "./src/signer.ts",
+    "./erc4337": "./src/erc4337/index.ts"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@gkgo/wallet-protocol": "workspace:*",
+    "ethers": "^6.13.0"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
