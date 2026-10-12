@@ -12,15 +12,16 @@ See [`PLAN.md`](./PLAN.md) for the architecture and phases,
 
 ## Layout
 
-| Path | What |
-|---|---|
-| `packages/protocol` | Versioned zod schemas for the wallet + dapp wire protocols |
-| `packages/stub` | Dependency-free in-page stub (registration API + provider shell), ~4KB |
-| `packages/sdk` | Wallet-side SDK: `registerWallet`, session dispatch, `ethers` adapters |
-| `extension` | MV3 extension: background core (registry/permissions/aggregator/RPC), Svelte + m3-svelte UI |
-| `examples/demo-wallet` | Svelte web wallet using the SDK (ethers key under the hood) |
-| `examples/userscript-wallet` | Dependency-free userscript on the raw `window.wallitify` API |
-| `examples/demo-dapp` | Framework-free dapp consuming `window.ethereum` |
+| Path                         | What                                                                                                                                                                 |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/protocol`          | Versioned zod schemas for the wallet + dapp wire protocols                                                                                                           |
+| `packages/stub`              | Dependency-free in-page stub (registration API + provider shell), ~4KB                                                                                               |
+| `packages/sdk`               | Wallet-side SDK: `registerWallet`, session dispatch, `ethers` adapters                                                                                               |
+| `packages/adapters`          | Translation layers: `signerAdapter` (EOA→wallet) and `smartWalletAdapter` (ERC-4337 smart account→wallet), plus UserOp packing/hashing and bundler/paymaster clients |
+| `extension`                  | MV3 extension: background core (registry/permissions/aggregator/RPC), Svelte + m3-svelte UI                                                                          |
+| `examples/demo-wallet`       | Svelte web wallet using the SDK (ethers key under the hood)                                                                                                          |
+| `examples/userscript-wallet` | Dependency-free userscript on the raw `window.wallitify` API                                                                                                         |
+| `examples/demo-dapp`         | Framework-free dapp consuming `window.ethereum`                                                                                                                      |
 
 ## Develop
 
@@ -41,3 +42,7 @@ and `examples/demo-dapp` to see the merged provider in action.
 Options page → **Global RPC URL**: the endpoint used for read-only chain
 access (balances, gas estimation, `eth_call`, …) and for the SDK's
 `globalRpcProvider`. Fallbacks are tried in order on failure.
+
+Smart accounts (ERC-4337) use a per-chain **bundler** (and optional
+**paymaster**) configured under Options → Smart wallet bundlers. Wallets
+declare `capabilities.smartAccounts: true` so approval prompts badge them.

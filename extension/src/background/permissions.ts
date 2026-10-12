@@ -27,19 +27,32 @@ export interface AuditEntry {
 
 const MAX_AUDIT = 500;
 
-export function grantKey(dappOrigin: string, walletOrigin: string, account: string): string {
+export function grantKey(
+  dappOrigin: string,
+  walletOrigin: string,
+  account: string,
+): string {
   return `${dappOrigin}|${walletOrigin}|${account.toLowerCase()}`;
 }
 
 export interface PermissionStore {
   grant(grant: PermissionGrant): Promise<void>;
   /** True if a grant exists covering `method` (or "*") for the triple. */
-  isGranted(dappOrigin: string, walletOrigin: string, account: string, method: string): Promise<boolean>;
+  isGranted(
+    dappOrigin: string,
+    walletOrigin: string,
+    account: string,
+    method: string,
+  ): Promise<boolean>;
   /** All accounts visible to a dapp from a given wallet. */
   visibleAccounts(dappOrigin: string, walletOrigin: string): Promise<string[]>;
   /** All grants for a dapp (grouped by wallet origin by the caller). */
   grantsForDapp(dappOrigin: string): Promise<PermissionGrant[]>;
-  revoke(dappOrigin: string, walletOrigin: string, account: string): Promise<void>;
+  revoke(
+    dappOrigin: string,
+    walletOrigin: string,
+    account: string,
+  ): Promise<void>;
   revokeAll(dappOrigin: string): Promise<void>;
   audit(): Promise<AuditEntry[]>;
 }
@@ -54,12 +67,16 @@ export function chromePermissionStore(): PermissionStore {
   async function load(): Promise<StoreState> {
     const raw = await chrome.storage.local.get(["grants", "audit"]);
     return {
-      grants: (raw["grants"] as Record<string, PermissionGrant> | undefined) ?? {},
+      grants:
+        (raw["grants"] as Record<string, PermissionGrant> | undefined) ?? {},
       audit: (raw["audit"] as AuditEntry[] | undefined) ?? [],
     };
   }
   async function save(state: StoreState): Promise<void> {
-    await chrome.storage.local.set({ grants: state.grants, audit: state.audit });
+    await chrome.storage.local.set({
+      grants: state.grants,
+      audit: state.audit,
+    });
   }
   return makeStore(load, save);
 }
@@ -82,13 +99,16 @@ function makeStore(
 ): PermissionStore {
   function pushAudit(state: StoreState, entry: AuditEntry): void {
     state.audit.push(entry);
-    if (state.audit.length > MAX_AUDIT) state.audit.splice(0, state.audit.length - MAX_AUDIT);
+    if (state.audit.length > MAX_AUDIT)
+      state.audit.splice(0, state.audit.length - MAX_AUDIT);
   }
 
   return {
     async grant(grant) {
       const state = await load();
-      state.grants[grantKey(grant.dappOrigin, grant.walletOrigin, grant.account)] = {
+      state.grants[
+        grantKey(grant.dappOrigin, grant.walletOrigin, grant.account)
+      ] = {
         ...grant,
         account: grant.account.toLowerCase(),
       };
@@ -114,13 +134,17 @@ function makeStore(
       const state = await load();
       const prefix = `${dappOrigin}|${walletOrigin}|`;
       return Object.values(state.grants)
-        .filter((g) => grantKey(g.dappOrigin, g.walletOrigin, g.account).startsWith(prefix))
+        .filter((g) =>
+          grantKey(g.dappOrigin, g.walletOrigin, g.account).startsWith(prefix),
+        )
         .map((g) => g.account);
     },
 
     async grantsForDapp(dappOrigin) {
       const state = await load();
-      return Object.values(state.grants).filter((g) => g.dappOrigin === dappOrigin);
+      return Object.values(state.grants).filter(
+        (g) => g.dappOrigin === dappOrigin,
+      );
     },
 
     async revoke(dappOrigin, walletOrigin, account) {

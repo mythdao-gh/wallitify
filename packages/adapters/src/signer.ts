@@ -71,19 +71,30 @@ export function fromEthersWallet(wallet: EthersWalletLike): SignerAccount {
     signMessage: (m) => wallet.signMessage(m),
     signTypedData: (d, t, v) => wallet.signTypedData(d, t, v),
     signTransaction: (tx) => wallet.signTransaction(tx),
-    signDigest: (digest) => Promise.resolve(wallet.signingKey.sign(digest).serialized),
+    signDigest: (digest) =>
+      Promise.resolve(wallet.signingKey.sign(digest).serialized),
   };
 }
 
-function findAccount(accounts: SignerAccount[], address: string): SignerAccount {
-  const acct = accounts.find((a) => a.address.toLowerCase() === address.toLowerCase());
+function findAccount(
+  accounts: SignerAccount[],
+  address: string,
+): SignerAccount {
+  const acct = accounts.find(
+    (a) => a.address.toLowerCase() === address.toLowerCase(),
+  );
   if (!acct) {
-    throw new ProtocolError(ErrorCodes.InvalidParams, `unknown account: ${address}`);
+    throw new ProtocolError(
+      ErrorCodes.InvalidParams,
+      `unknown account: ${address}`,
+    );
   }
   return acct;
 }
 
-export function signerAdapter(opts: SignerAdapterOptions): (req: WalletRequest) => Promise<unknown> {
+export function signerAdapter(
+  opts: SignerAdapterOptions,
+): (req: WalletRequest) => Promise<unknown> {
   const { accounts, rpc } = opts;
 
   return async (req: WalletRequest): Promise<unknown> => {
@@ -96,44 +107,71 @@ export function signerAdapter(opts: SignerAdapterOptions): (req: WalletRequest) 
 
       case "signTypedData": {
         const acct = findAccount(accounts, req.address);
-        return acct.signTypedData(req.typedData.domain, req.typedData.types, req.typedData.message);
+        return acct.signTypedData(
+          req.typedData.domain,
+          req.typedData.types,
+          req.typedData.message,
+        );
       }
 
       case "sendTransaction": {
         const acct = findAccount(accounts, req.address);
         if (!acct.signTransaction) {
-          throw new ProtocolError(ErrorCodes.UnsupportedMethod, "account cannot sign transactions");
+          throw new ProtocolError(
+            ErrorCodes.UnsupportedMethod,
+            "account cannot sign transactions",
+          );
         }
         if (!rpc) {
-          throw new ProtocolError(ErrorCodes.InternalError, "signerAdapter: no rpc provider configured");
+          throw new ProtocolError(
+            ErrorCodes.InternalError,
+            "signerAdapter: no rpc provider configured",
+          );
         }
         const tx = await populate(rpc, acct.address, req.tx);
         const signed = await acct.signTransaction(tx);
         const parsed = Transaction.from(signed);
         if (!parsed.hash) {
-          throw new ProtocolError(ErrorCodes.InternalError, "signed transaction has no hash");
+          throw new ProtocolError(
+            ErrorCodes.InternalError,
+            "signed transaction has no hash",
+          );
         }
         await rpc.broadcastTransaction(signed);
         return parsed.hash;
       }
 
       case "switchChain":
-        if (opts.chainId !== undefined && req.chainId === opts.chainId) return null;
-        throw new ProtocolError(ErrorCodes.ChainDisconnected, `unsupported chain: ${req.chainId}`);
+        if (opts.chainId !== undefined && req.chainId === opts.chainId)
+          return null;
+        throw new ProtocolError(
+          ErrorCodes.ChainDisconnected,
+          `unsupported chain: ${req.chainId}`,
+        );
 
       case "custom":
         if (req.method === SIGN_DIGEST_METHOD) {
-          const [address, digest] = (req.params as [string, string] | undefined) ?? [];
+          const [address, digest] =
+            (req.params as [string, string] | undefined) ?? [];
           if (typeof address !== "string" || typeof digest !== "string") {
-            throw new ProtocolError(ErrorCodes.InvalidParams, `${SIGN_DIGEST_METHOD}: [address, digest]`);
+            throw new ProtocolError(
+              ErrorCodes.InvalidParams,
+              `${SIGN_DIGEST_METHOD}: [address, digest]`,
+            );
           }
           const acct = findAccount(accounts, address);
           if (!acct.signDigest) {
-            throw new ProtocolError(ErrorCodes.UnsupportedMethod, "account cannot sign raw digests");
+            throw new ProtocolError(
+              ErrorCodes.UnsupportedMethod,
+              "account cannot sign raw digests",
+            );
           }
           return acct.signDigest(digest);
         }
-        throw new ProtocolError(ErrorCodes.UnsupportedMethod, `unsupported method: ${req.method}`);
+        throw new ProtocolError(
+          ErrorCodes.UnsupportedMethod,
+          `unsupported method: ${req.method}`,
+        );
     }
   };
 }
@@ -162,7 +200,10 @@ async function populate(
     req.maxFeePerGas = BigInt(tx.maxFeePerGas);
     req.maxPriorityFeePerGas = BigInt(tx.maxPriorityFeePerGas);
     req.type = 2;
-  } else if (feeData.maxFeePerGas !== null && feeData.maxPriorityFeePerGas !== null) {
+  } else if (
+    feeData.maxFeePerGas !== null &&
+    feeData.maxPriorityFeePerGas !== null
+  ) {
     req.maxFeePerGas = feeData.maxFeePerGas;
     req.maxPriorityFeePerGas = feeData.maxPriorityFeePerGas;
     req.type = 2;

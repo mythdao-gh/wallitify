@@ -20,6 +20,8 @@ export interface RegisteredWallet {
   seq: number;
   /** Accounts the wallet most recently reported via getAccounts. */
   accounts: string[];
+  /** Declared capability flags (UI badges only, never enforcement). */
+  capabilities?: { smartAccounts?: boolean };
 }
 
 export interface WalletRegistryEvents {
@@ -28,7 +30,9 @@ export interface WalletRegistryEvents {
 }
 
 export interface WalletRegistry {
-  register(w: Omit<RegisteredWallet, "registeredAt" | "accounts" | "seq">): RegisteredWallet;
+  register(
+    w: Omit<RegisteredWallet, "registeredAt" | "accounts" | "seq">,
+  ): RegisteredWallet;
   setAccounts(id: string, accounts: string[]): void;
   disconnect(id: string): void;
   get(id: string): RegisteredWallet | undefined;
@@ -39,14 +43,21 @@ export interface WalletRegistry {
   isBlocked(origin: string, blocked: string[]): boolean;
 }
 
-export function createRegistry(events: WalletRegistryEvents = {}): WalletRegistry {
+export function createRegistry(
+  events: WalletRegistryEvents = {},
+): WalletRegistry {
   const wallets = new Map<string, RegisteredWallet>();
   let seq = 0;
 
   return {
     register(w) {
       seq += 1;
-      const wallet: RegisteredWallet = { ...w, registeredAt: Date.now(), seq, accounts: [] };
+      const wallet: RegisteredWallet = {
+        ...w,
+        registeredAt: Date.now(),
+        seq,
+        accounts: [],
+      };
       wallets.set(wallet.id, wallet);
       events.onRegistered?.(wallet);
       return wallet;

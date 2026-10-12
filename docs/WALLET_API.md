@@ -11,6 +11,9 @@ interface WalletManifest {
   name: string;              // required, 1..64 chars, display name
   icon?: string;             // https: or data: icon URL
   url?: string;              // informational homepage
+  capabilities?: {           // optional flags; UI badges only, never enforcement
+    smartAccounts?: boolean; // accounts are ERC-4337 smart accounts
+  };
 }
 
 interface WalletSession {
@@ -34,14 +37,14 @@ After `ack` resolves, the extension sends `WalletRequest`s on
 `session.port`. Every request has a unique string `id`. You MUST respond on
 the same port with `{ id, result }` or `{ id, error }`.
 
-| `kind` | Fields | Expected `result` |
-|---|---|---|
-| `getAccounts` | — | `string[]` of `0x…` addresses |
-| `signMessage` | `address`, `message` (UTF-8) | `0x…` signature (personal_sign) |
-| `signTypedData` | `address`, `typedData` (EIP-712) | `0x…` signature |
-| `sendTransaction` | `address`, `tx` (EIP-1559/legacy) | `0x…` tx hash |
-| `switchChain` | `chainId` (number) | `null` |
-| `custom` | `method`, `params?` | method-specific |
+| `kind`            | Fields                            | Expected `result`               |
+| ----------------- | --------------------------------- | ------------------------------- |
+| `getAccounts`     | —                                 | `string[]` of `0x…` addresses   |
+| `signMessage`     | `address`, `message` (UTF-8)      | `0x…` signature (personal_sign) |
+| `signTypedData`   | `address`, `typedData` (EIP-712)  | `0x…` signature                 |
+| `sendTransaction` | `address`, `tx` (EIP-1559/legacy) | `0x…` tx hash                   |
+| `switchChain`     | `chainId` (number)                | `null`                          |
+| `custom`          | `method`, `params?`               | method-specific                 |
 
 Respond within 5 minutes (the approval clock pauses while your own UI is
 open; the timeout is the outer bound). Unhandled kinds should return error
@@ -57,11 +60,34 @@ unsupported method, `-32602` invalid params, `-32603` internal. Shape:
 
 If the extension handed you a reverse port at ack time, it delivers:
 
-| `type` | Meaning |
-|---|---|
-| `permissionRevoked` | `{ dappOrigin, accounts }` — a dapp's grants were revoked |
-| `chainChanged` | `{ chainId }` — the merged provider's active chain changed |
-| `disconnect` | Extension is tearing your session down |
+| `type`              | Meaning                                                    |
+| ------------------- | ---------------------------------------------------------- |
+| `permissionRevoked` | `{ dappOrigin, accounts }` — a dapp's grants were revoked  |
+| `chainChanged`      | `{ chainId }` — the merged provider's active chain changed |
+| `disconnect`        | Extension is tearing your session down                     |
+
+## Smart accounts (ERC-4337)
+
+Wallets backed by smart accounts register identically — set
+`capabilities.smartAccounts: true` so the approval UI can badge them and
+warn about counterfactual deployment. Build the handler with
+[@gkgo/wallet-adapters](../packages/adapters):
+
+```ts
+import { signerAdapter, smartWalletAdapter } from "@gkgo/wallet-adapters";
+
+const handler = smartWalletAdapter({
+  owner: signerAdapter({ accounts: [fromEthersWallet(key)] }),
+  account: { address, factory: { address: factoryAddr, factoryData } },
+  chainId: 1,
+  rpc: new JsonRpcProvider(globalRpcUrl),
+  bundler: { url: bundlerUrl },
+  paymaster: { url: paymasterUrl }, // optional (ERC-7677)
+});
+```
+
+Chains need a bundler configured in the extension's options page
+(per-chain bundler + optional paymaster URL).
 
 ## Using the SDK (recommended)
 
@@ -71,7 +97,9 @@ import { registerWallet, getSigner, getProvider } from "@gkgo/wallet-sdk";
 const { session, walletId } = await registerWallet({
   name: "My Wallet",
   icon: "https://mywallet.example/icon.png",
-  handler: async (req) => { /* see table above */ },
+  handler: async (req) => {
+    /* see table above */
+  },
 });
 
 // Optional ethers adapters for YOUR side (custody stays with you):

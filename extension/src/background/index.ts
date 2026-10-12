@@ -62,14 +62,24 @@ const tabs = new Map<number, TabSession>();
 
 const walletRouter = createWalletRouter({
   sendToWallet(tabId, corr, req) {
-    tabs.get(tabId)?.port.postMessage({ kind: "wallet-request", corr, data: req });
+    tabs
+      .get(tabId)
+      ?.port.postMessage({ kind: "wallet-request", corr, data: req });
   },
 });
 
 const approvals = createApprovalManager((id) => {
   // Open the focused approval window (Svelte UI, src/ui/approval).
-  const url = chrome.runtime.getURL(`src/ui/approval/approval.html?id=${encodeURIComponent(id)}`);
-  void chrome.windows.create({ url, type: "popup", width: 420, height: 640, focused: true });
+  const url = chrome.runtime.getURL(
+    `src/ui/approval/approval.html?id=${encodeURIComponent(id)}`,
+  );
+  void chrome.windows.create({
+    url,
+    type: "popup",
+    width: 420,
+    height: 640,
+    focused: true,
+  });
 });
 
 // UI channel: popup / options / approval window.
@@ -99,7 +109,9 @@ const routerDeps: RouterDeps = {
   getConfig: () => configStorage.get(),
   rpcCall: async (method, params) => {
     const cfg = await configStorage.get();
-    const client = createRpcClient({ urls: [cfg.rpcUrl, ...cfg.fallbackRpcUrls] });
+    const client = createRpcClient({
+      urls: [cfg.rpcUrl, ...cfg.fallbackRpcUrls],
+    });
     return client.call(method, params);
   },
   walletRouter,
@@ -149,8 +161,18 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
-async function handleTabMessage(tabId: number, session: TabSession, msg: unknown): Promise<void> {
-  const m = msg as { kind?: string; corr?: string; meta?: unknown; pageOrigin?: string; data?: unknown };
+async function handleTabMessage(
+  tabId: number,
+  session: TabSession,
+  msg: unknown,
+): Promise<void> {
+  const m = msg as {
+    kind?: string;
+    corr?: string;
+    meta?: unknown;
+    pageOrigin?: string;
+    data?: unknown;
+  };
   if (typeof m.kind !== "string" || typeof m.corr !== "string") return;
   if (typeof m.pageOrigin === "string") session.pageOrigin = m.pageOrigin;
 
@@ -160,7 +182,11 @@ async function handleTabMessage(tabId: number, session: TabSession, msg: unknown
       if (!parsed.success) return;
       const cfg = await configStorage.get();
       const walletOrigin = session.pageOrigin;
-      if (!walletOrigin || registry.isBlocked(walletOrigin, cfg.blockedWalletOrigins)) return;
+      if (
+        !walletOrigin ||
+        registry.isBlocked(walletOrigin, cfg.blockedWalletOrigins)
+      )
+        return;
 
       const wallet = registry.register({
         id: `${tabId}:${m.corr}`,
@@ -168,10 +194,20 @@ async function handleTabMessage(tabId: number, session: TabSession, msg: unknown
         name: parsed.data.name,
         ...(parsed.data.icon !== undefined ? { icon: parsed.data.icon } : {}),
         ...(parsed.data.url !== undefined ? { url: parsed.data.url } : {}),
+        ...(parsed.data.capabilities?.smartAccounts !== undefined
+          ? {
+              capabilities: {
+                smartAccounts: parsed.data.capabilities.smartAccounts,
+              },
+            }
+          : {}),
       });
       session.channels.set(m.corr, "wallet");
       session.walletIds.set(m.corr, wallet.id);
-      session.port.postMessage({ kind: "register-ack", data: { walletId: wallet.id } });
+      session.port.postMessage({
+        kind: "register-ack",
+        data: { walletId: wallet.id },
+      });
       void primeWalletAccounts(tabId, m.corr, wallet.id);
       return;
     }
@@ -180,7 +216,10 @@ async function handleTabMessage(tabId: number, session: TabSession, msg: unknown
       session.channels.set(m.corr, "dapp");
       session.dappOrigins.set(m.corr, session.pageOrigin);
       const cfg = await configStorage.get();
-      emitToDapp(tabId, m.corr, { type: "connect", info: { chainId: `0x${cfg.chainId.toString(16)}` } });
+      emitToDapp(tabId, m.corr, {
+        type: "connect",
+        info: { chainId: `0x${cfg.chainId.toString(16)}` },
+      });
       return;
     }
 
@@ -188,22 +227,40 @@ async function handleTabMessage(tabId: number, session: TabSession, msg: unknown
       const role = session.channels.get(m.corr);
       if (role === "wallet") {
         const res = WalletResponseSchema.safeParse(m.data);
-        if (res.success) walletRouter.resolveWalletResponse(tabId, m.corr, res.data);
+        if (res.success)
+          walletRouter.resolveWalletResponse(tabId, m.corr, res.data);
       } else if (role === "dapp") {
-        await routeDappRequest(routerDeps, tabId, m.corr, m.data as DappRequest, (response) => {
-          session.port.postMessage({ kind: "dapp-response", corr: m.corr, data: response });
-        });
+        await routeDappRequest(
+          routerDeps,
+          tabId,
+          m.corr,
+          m.data as DappRequest,
+          (response) => {
+            session.port.postMessage({
+              kind: "dapp-response",
+              corr: m.corr,
+              data: response,
+            });
+          },
+        );
       }
     }
   }
 }
 
-async function primeWalletAccounts(tabId: number, corr: string, walletId: string): Promise<void> {
+async function primeWalletAccounts(
+  tabId: number,
+  corr: string,
+  walletId: string,
+): Promise<void> {
   const req: WalletRequest = { id: nextId(), kind: "getAccounts" };
   try {
     const result = await walletRouter.sendWalletRequest(tabId, corr, req);
     if (Array.isArray(result)) {
-      registry.setAccounts(walletId, result.filter((a): a is string => typeof a === "string"));
+      registry.setAccounts(
+        walletId,
+        result.filter((a): a is string => typeof a === "string"),
+      );
     }
   } catch {
     // wallet may reject getAccounts before user unlocks; accounts stay empty

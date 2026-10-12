@@ -1,6 +1,6 @@
 # Wallitify — Plan
 
-A system where **web wallets register themselves with a browser extension**, and the extension injects **one merged wallet** into every page. All accounts from all active web wallets are collected and presented as a single EIP-1193 wallet. Permissions are checked at every hop. The page only ever contains a **minimal stub**; all real communication crosses `MessagePort`s (page side) and extension `Port`s (extension side). Web wallets can vend `ethers` `Provider`s/`Signer`s, but speak a small documented wire API so *any* provider — including independently installed userscripts — can participate.
+A system where **web wallets register themselves with a browser extension**, and the extension injects **one merged wallet** into every page. All accounts from all active web wallets are collected and presented as a single EIP-1193 wallet. Permissions are checked at every hop. The page only ever contains a **minimal stub**; all real communication crosses `MessagePort`s (page side) and extension `Port`s (extension side). Web wallets can vend `ethers` `Provider`s/`Signer`s, but speak a small documented wire API so _any_ provider — including independently installed userscripts — can participate.
 
 ## Goals
 
@@ -62,7 +62,7 @@ A system where **web wallets register themselves with a browser extension**, and
 4. **Wallet-side SDK** (`@wallitify/sdk`, published library):
    - `registerWallet({ name, icon, handler })` → talks to the stub, returns a session.
    - `handler` implements the documented request protocol (below).
-   - `ethers` adapters: `toEip1193(session)`, `getSigner(session, address)` → `ethers.Signer`, `getProvider(session)` → `ethers.BrowserProvider` over the session port. Wallets keep full custody; `ethers` is a *client-side convenience only*.
+   - `ethers` adapters: `toEip1193(session)`, `getSigner(session, address)` → `ethers.Signer`, `getProvider(session)` → `ethers.BrowserProvider` over the session port. Wallets keep full custody; `ethers` is a _client-side convenience only_.
    - Tiny and dependency-light so userscripts can inline it.
 
 5. **Extension UI** (`ui/`, Svelte + `m3-svelte` + Vite):
@@ -110,30 +110,35 @@ declare global {
 
 ```ts
 type WalletRequest =
-  | { id: string; kind: "getAccounts" }                                   // → Address[]
+  | { id: string; kind: "getAccounts" } // → Address[]
   | { id: string; kind: "signMessage"; address: string; message: string } // personal_sign
   | { id: string; kind: "signTypedData"; address: string; typedData: unknown }
-  | { id: string; kind: "sendTransaction"; address: string; tx: TransactionLike }
+  | {
+      id: string;
+      kind: "sendTransaction";
+      address: string;
+      tx: TransactionLike;
+    }
   | { id: string; kind: "switchChain"; chainId: number }
-  | { id: string; kind: "custom"; method: string; params?: unknown };      // escape hatch
+  | { id: string; kind: "custom"; method: string; params?: unknown }; // escape hatch
 ```
 
 Errors are `{ id, error: { code, message } }` with EIP-1193 / EIP-1474 codes. Timeouts enforced by the background (default 5 min, approval windows pause the clock).
 
-**Merging rule:** the injected provider answers `eth_accounts` / `eth_requestAccounts` with the *union* of accounts from all wallets that the dapp origin has permission to see. Account→wallet mapping is maintained by the background; signing/tx requests are routed to the wallet that owns the `from` address. If two wallets expose the same address, the dapp-level "preferred wallet" setting (popup) breaks the tie; default is most-recently-approved.
+**Merging rule:** the injected provider answers `eth_accounts` / `eth_requestAccounts` with the _union_ of accounts from all wallets that the dapp origin has permission to see. Account→wallet mapping is maintained by the background; signing/tx requests are routed to the wallet that owns the `from` address. If two wallets expose the same address, the dapp-level "preferred wallet" setting (popup) breaks the tie; default is most-recently-approved.
 
 ---
 
 ## Permission model
 
-| Check | Where | What |
-|---|---|---|
-| Registration | background | Wallet origin recorded from the actual port's frame; manifest `name`/`icon` displayed with origin badge in UI. |
-| Dapp connect | background + approval UI | `eth_requestAccounts` → approval window listing wallets/accounts; user selects subset. |
-| Per-account disclosure | background | Account only included in merged list if `(dappOrigin, walletOrigin, account)` approved. |
-| Per-method | background | Read methods pass through; signing methods require prior connect + show approval each time (configurable "remember for session"). |
-| Per-transaction | approval UI | Full decoded prompt (to, value, data, gas via global RPC estimate). |
-| Revocation | popup/options | Any `(dapp, wallet, account)` grant revocable; revocation emits `accountsChanged` to the dapp. |
+| Check                  | Where                    | What                                                                                                                              |
+| ---------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| Registration           | background               | Wallet origin recorded from the actual port's frame; manifest `name`/`icon` displayed with origin badge in UI.                    |
+| Dapp connect           | background + approval UI | `eth_requestAccounts` → approval window listing wallets/accounts; user selects subset.                                            |
+| Per-account disclosure | background               | Account only included in merged list if `(dappOrigin, walletOrigin, account)` approved.                                           |
+| Per-method             | background               | Read methods pass through; signing methods require prior connect + show approval each time (configurable "remember for session"). |
+| Per-transaction        | approval UI              | Full decoded prompt (to, value, data, gas via global RPC estimate).                                                               |
+| Revocation             | popup/options            | Any `(dapp, wallet, account)` grant revocable; revocation emits `accountsChanged` to the dapp.                                    |
 
 All prompts display **both origins** (dapp origin and wallet origin) plus the account. The stub and content script perform no permission logic — enforcement lives only in the background, so a compromised page cannot bypass it.
 
@@ -144,12 +149,16 @@ All prompts display **both origins** (dapp origin and wallet origin) plus the ac
 ```jsonc
 // extension config (options page; stored in chrome.storage.sync)
 {
-  "rpcUrl": "https://eth.llamarpc.com",   // global RPC URL — used for reads, gas, balances
-  "fallbackRpcUrls": [],                   // tried in order on failure
+  "rpcUrl": "https://eth.llamarpc.com", // global RPC URL — used for reads, gas, balances
+  "fallbackRpcUrls": [], // tried in order on failure
   "chainId": 1,
   "sessionRememberApprovals": false,
   "blockedWalletOrigins": [],
-  "perDapp": { "https://app.uniswap.org": { "preferredWallets": ["https://mywallet.example"] } }
+  "perDapp": {
+    "https://app.uniswap.org": {
+      "preferredWallets": ["https://mywallet.example"],
+    },
+  },
 }
 ```
 
@@ -188,12 +197,14 @@ Tooling: pnpm workspaces, Vite (+ `@crxjs/vite-plugin` or web-ext build), TypeSc
 ## Phases
 
 ### Phase 1 — Protocol & stub foundation
+
 - Define `WalletRequest`/response schemas in `packages/protocol` (zod, versioned).
 - Write `packages/stub`: registration API, `MessageChannel` creation, port transfer to content script, injected EIP-1193 provider shell.
 - Content script: port bridge to background `Port` (with relay fallback).
 - Acceptance: a hand-rolled userscript can register and appear in the background registry (logged).
 
 ### Phase 2 — Background core
+
 - Registry with lifecycle (disconnect on port close, tab close).
 - Permission store + schema migration story.
 - Aggregator: merged account list; router by `from` address.
@@ -201,25 +212,29 @@ Tooling: pnpm workspaces, Vite (+ `@crxjs/vite-plugin` or web-ext build), TypeSc
 - Acceptance: unit tests for merge/tie-break/routing; two mock wallets merged into one `eth_accounts` result.
 
 ### Phase 3 — SDK + ethers adapters
+
 - `registerWallet`, session wrapper, retries/timeouts.
 - `ethers` adapters: `BrowserProvider`/`Signer` over the session port.
 - `examples/demo-wallet` (Svelte) + `examples/userscript-wallet` (raw API, no deps).
 - Acceptance: demo dapp connects, sees accounts from both wallets, `personal_sign` routed correctly.
 
 ### Phase 4 — Extension UI (Svelte + m3-svelte)
+
 - Approval windows (connect, sign, tx) with dual-origin display.
 - Popup: merged accounts, balances via RPC, per-site permissions.
 - Options: global RPC URL, chain config, allow/deny lists, audit log.
 - Acceptance: full connect→sign→revoke flows driven by Playwright.
 
 ### Phase 5 — Hardening, docs, e2e
+
 - `docs/WALLET_API.md` finalized + versioned; `SECURITY.md` threat model.
 - Port-relay fallback browser matrix (Chrome, Firefox, Safari-if-MV3-capable).
 - e2e: extension + demo wallet + demo dapp, permission revocation mid-session.
 - Packaging: store-ready MV3 bundle; SDK published to npm.
 
 ### Risks / open questions
+
 - **Firefox MV3 port transfer**: verify `MessagePort` transfer through `runtime.sendMessage`; relay fallback may be mandatory. → Spike in Phase 1.
 - **Stub trust**: stub must stay minimal and stable; version `apiVersion` and never silently upgrade semantics.
 - **Same-address collisions across wallets**: tie-breaking UX needs care (popup setting, badge on the winning wallet).
-- **Phishing**: approval UI must always render the *wallet origin* next to its name, not just the self-declared name.
+- **Phishing**: approval UI must always render the _wallet origin_ next to its name, not just the self-declared name.

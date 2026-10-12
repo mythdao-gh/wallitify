@@ -58,7 +58,11 @@ function waitForStub(timeoutMs: number): Promise<StubApi> {
       const api = getStub();
       if (api) return resolve(api);
       if (Date.now() > deadline) {
-        return reject(new Error("wallitify: extension stub not found (is the Wallitify extension installed?)"));
+        return reject(
+          new Error(
+            "wallitify: extension stub not found (is the Wallitify extension installed?)",
+          ),
+        );
       }
       setTimeout(poll, 50);
     };
@@ -72,9 +76,13 @@ export interface RegisteredWallet {
   walletId: string;
 }
 
-export async function registerWallet(options: RegisterOptions): Promise<RegisteredWallet> {
+export async function registerWallet(
+  options: RegisterOptions,
+): Promise<RegisteredWallet> {
   const stub = await waitForStub(options.timeoutMs ?? 2000);
-  const meta: { name: string; icon?: string; url?: string } = { name: options.name };
+  const meta: { name: string; icon?: string; url?: string } = {
+    name: options.name,
+  };
   if (options.icon !== undefined) meta.icon = options.icon;
   if (options.url !== undefined) meta.url = options.url;
 

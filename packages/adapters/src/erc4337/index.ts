@@ -30,7 +30,12 @@ export {
   type PaymasterData,
   type PaymasterStubData,
 } from "./paymaster.js";
-export { encodeExecuteCall, encodeGetNonce, EXECUTE_SELECTOR, GET_NONCE_SELECTOR } from "./execute.js";
+export {
+  encodeExecuteCall,
+  encodeGetNonce,
+  EXECUTE_SELECTOR,
+  GET_NONCE_SELECTOR,
+} from "./execute.js";
 export {
   smartWalletAdapter,
   DEFAULT_RECEIPT_POLL_MS,

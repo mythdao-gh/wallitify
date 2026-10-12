@@ -19,8 +19,14 @@ describe("AddressSchema", () => {
   });
   it("rejects short / non-hex / missing prefix", () => {
     expect(AddressSchema.safeParse("0x1234").success).toBe(false);
-    expect(AddressSchema.safeParse("1111111111111111111111111111111111111111").success).toBe(false);
-    expect(AddressSchema.safeParse("0xZZZZ111111111111111111111111111111111111").success).toBe(false);
+    expect(
+      AddressSchema.safeParse("1111111111111111111111111111111111111111")
+        .success,
+    ).toBe(false);
+    expect(
+      AddressSchema.safeParse("0xZZZZ111111111111111111111111111111111111")
+        .success,
+    ).toBe(false);
   });
 });
 
@@ -40,7 +46,12 @@ describe("WalletRequestSchema", () => {
           message: { x: "y" },
         },
       },
-      { id: "4", kind: "sendTransaction", address: ADDR, tx: { to: ADDR, value: "0x01" } },
+      {
+        id: "4",
+        kind: "sendTransaction",
+        address: ADDR,
+        tx: { to: ADDR, value: "0x01" },
+      },
       { id: "5", kind: "switchChain", chainId: 1 },
       { id: "6", kind: "custom", method: "wallet_watchAsset", params: {} },
     ];
@@ -48,24 +59,43 @@ describe("WalletRequestSchema", () => {
   });
 
   it("rejects unknown kind and missing fields", () => {
-    expect(WalletRequestSchema.safeParse({ id: "1", kind: "nope" }).success).toBe(false);
-    expect(WalletRequestSchema.safeParse({ id: "1", kind: "signMessage", address: ADDR }).success).toBe(false);
-    expect(WalletRequestSchema.safeParse({ kind: "getAccounts" }).success).toBe(false);
+    expect(
+      WalletRequestSchema.safeParse({ id: "1", kind: "nope" }).success,
+    ).toBe(false);
+    expect(
+      WalletRequestSchema.safeParse({
+        id: "1",
+        kind: "signMessage",
+        address: ADDR,
+      }).success,
+    ).toBe(false);
+    expect(WalletRequestSchema.safeParse({ kind: "getAccounts" }).success).toBe(
+      false,
+    );
   });
 });
 
 describe("TransactionLikeSchema", () => {
   it("rejects odd-length hex data", () => {
-    expect(TransactionLikeSchema.safeParse({ data: "0x123" }).success).toBe(false);
-    expect(TransactionLikeSchema.safeParse({ data: "0x1234" }).success).toBe(true);
+    expect(TransactionLikeSchema.safeParse({ data: "0x123" }).success).toBe(
+      false,
+    );
+    expect(TransactionLikeSchema.safeParse({ data: "0x1234" }).success).toBe(
+      true,
+    );
   });
 });
 
 describe("WalletResponseSchema", () => {
   it("accepts result and error shapes", () => {
-    expect(WalletResponseSchema.parse({ id: "1", result: [ADDR] }).result).toEqual([ADDR]);
     expect(
-      WalletResponseSchema.parse({ id: "1", error: { code: 4001, message: "rejected" } }).error?.code,
+      WalletResponseSchema.parse({ id: "1", result: [ADDR] }).result,
+    ).toEqual([ADDR]);
+    expect(
+      WalletResponseSchema.parse({
+        id: "1",
+        error: { code: 4001, message: "rejected" },
+      }).error?.code,
     ).toBe(4001);
   });
 });
@@ -73,22 +103,33 @@ describe("WalletResponseSchema", () => {
 describe("WalletManifestSchema", () => {
   it("requires a name, caps length", () => {
     expect(WalletManifestSchema.safeParse({}).success).toBe(false);
-    expect(WalletManifestSchema.safeParse({ name: "x".repeat(65) }).success).toBe(false);
-    expect(WalletManifestSchema.parse({ name: "Test Wallet" }).name).toBe("Test Wallet");
+    expect(
+      WalletManifestSchema.safeParse({ name: "x".repeat(65) }).success,
+    ).toBe(false);
+    expect(WalletManifestSchema.parse({ name: "Test Wallet" }).name).toBe(
+      "Test Wallet",
+    );
   });
 });
 
 describe("WalletEventSchema / DappEventSchema / DappRequestSchema", () => {
   it("parses events", () => {
     expect(
-      WalletEventSchema.parse({ type: "permissionRevoked", dappOrigin: "https://a.b", accounts: [ADDR] })
-        .type,
+      WalletEventSchema.parse({
+        type: "permissionRevoked",
+        dappOrigin: "https://a.b",
+        accounts: [ADDR],
+      }).type,
     ).toBe("permissionRevoked");
-    expect(DappEventSchema.parse({ type: "accountsChanged", accounts: [ADDR] }).type).toBe(
-      "accountsChanged",
-    );
-    expect(DappEventSchema.parse({ type: "chainChanged", chainId: "0x1" }).type).toBe("chainChanged");
-    expect(DappRequestSchema.parse({ id: "1", method: "eth_accounts" }).method).toBe("eth_accounts");
+    expect(
+      DappEventSchema.parse({ type: "accountsChanged", accounts: [ADDR] }).type,
+    ).toBe("accountsChanged");
+    expect(
+      DappEventSchema.parse({ type: "chainChanged", chainId: "0x1" }).type,
+    ).toBe("chainChanged");
+    expect(
+      DappRequestSchema.parse({ id: "1", method: "eth_accounts" }).method,
+    ).toBe("eth_accounts");
   });
 });
 
@@ -96,7 +137,10 @@ describe("ProtocolError", () => {
   it("serializes to wire shape", () => {
     const err = ProtocolError.userRejected();
     expect(err.code).toBe(ErrorCodes.UserRejectedRequest);
-    expect(err.toJSON()).toEqual({ code: 4001, message: "User rejected the request" });
+    expect(err.toJSON()).toEqual({
+      code: 4001,
+      message: "User rejected the request",
+    });
   });
 });
 

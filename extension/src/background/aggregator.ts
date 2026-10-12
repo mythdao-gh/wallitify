@@ -42,7 +42,10 @@ export function createAggregator(deps: AggregatorDeps): Aggregator {
   async function permitted(dappOrigin: string): Promise<MergedAccount[]> {
     const out: MergedAccount[] = [];
     for (const wallet of registry.all()) {
-      const visible = await permissions.visibleAccounts(dappOrigin, wallet.origin);
+      const visible = await permissions.visibleAccounts(
+        dappOrigin,
+        wallet.origin,
+      );
       const live = wallet.accounts.filter((a) => visible.includes(a));
       for (const address of live) {
         out.push({
@@ -85,7 +88,14 @@ export function createAggregator(deps: AggregatorDeps): Aggregator {
       for (const w of registry.walletsForAddress(addr)) {
         if (await permissions.isGranted(dappOrigin, w.origin, addr, "*")) {
           candidates.push(w);
-        } else if (await permissions.isGranted(dappOrigin, w.origin, addr, "eth_accounts")) {
+        } else if (
+          await permissions.isGranted(
+            dappOrigin,
+            w.origin,
+            addr,
+            "eth_accounts",
+          )
+        ) {
           candidates.push(w);
         }
       }

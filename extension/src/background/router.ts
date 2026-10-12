@@ -76,7 +76,8 @@ function toErrorJson(err: unknown): { code: number; message: string } {
     const j = err.toJSON();
     return { code: j.code, message: j.message };
   }
-  if (err instanceof Error) return { code: ErrorCodes.InternalError, message: err.message };
+  if (err instanceof Error)
+    return { code: ErrorCodes.InternalError, message: err.message };
   return { code: ErrorCodes.InternalError, message: "Unknown error" };
 }
 
@@ -103,9 +104,15 @@ export async function routeDappRequest(
   }
 }
 
-async function handle(deps: RouterDeps, tabId: number, corr: string, req: DappRequest): Promise<unknown> {
+async function handle(
+  deps: RouterDeps,
+  tabId: number,
+  corr: string,
+  req: DappRequest,
+): Promise<unknown> {
   const dappOrigin = deps.dappOrigin(tabId, corr);
-  if (!dappOrigin) throw new ProtocolError(ErrorCodes.Unauthorized, "Unknown dapp channel");
+  if (!dappOrigin)
+    throw new ProtocolError(ErrorCodes.Unauthorized, "Unknown dapp channel");
   const { method } = req;
   const params = asArray(req.params);
 
@@ -131,10 +138,16 @@ async function handle(deps: RouterDeps, tabId: number, corr: string, req: DappRe
   if (READ_METHODS.has(method)) {
     return deps.rpcCall(method, params);
   }
-  throw new ProtocolError(ErrorCodes.UnsupportedMethod, `Unsupported method: ${method}`);
+  throw new ProtocolError(
+    ErrorCodes.UnsupportedMethod,
+    `Unsupported method: ${method}`,
+  );
 }
 
-async function handleConnect(deps: RouterDeps, dappOrigin: string): Promise<string[]> {
+async function handleConnect(
+  deps: RouterDeps,
+  dappOrigin: string,
+): Promise<string[]> {
   // Candidate accounts: every live wallet's accounts, offered for selection.
   const candidates: ApprovalAccountOption[] = [];
   for (const wallet of deps.registry.all()) {
@@ -148,10 +161,17 @@ async function handleConnect(deps: RouterDeps, dappOrigin: string): Promise<stri
     }
   }
   if (candidates.length === 0) {
-    throw new ProtocolError(ErrorCodes.Unauthorized, "No wallets connected to Wallitify");
+    throw new ProtocolError(
+      ErrorCodes.Unauthorized,
+      "No wallets connected to Wallitify",
+    );
   }
 
-  const decision = await deps.approvals.request({ kind: "connect", dappOrigin, accounts: candidates });
+  const decision = await deps.approvals.request({
+    kind: "connect",
+    dappOrigin,
+    accounts: candidates,
+  });
   if (!decision.approved) throw ProtocolError.userRejected();
 
   const selected = decision.selectedAccounts ?? candidates;
@@ -180,12 +200,17 @@ async function handleSwitchChain(
     typeof param === "object" && param !== null
       ? asString((param as Record<string, unknown>)["chainId"])
       : null;
-  if (!chainIdHex) throw new ProtocolError(ErrorCodes.InvalidParams, "chainId is required");
+  if (!chainIdHex)
+    throw new ProtocolError(ErrorCodes.InvalidParams, "chainId is required");
   const chainId = Number.parseInt(chainIdHex, 16);
   if (!Number.isInteger(chainId) || chainId <= 0) {
     throw new ProtocolError(ErrorCodes.InvalidParams, "invalid chainId");
   }
-  const decision = await deps.approvals.request({ kind: "switchChain", dappOrigin, chainId });
+  const decision = await deps.approvals.request({
+    kind: "switchChain",
+    dappOrigin,
+    chainId,
+  });
   if (!decision.approved) throw ProtocolError.userRejected();
 
   const cfg = await deps.getConfig();
@@ -200,18 +225,38 @@ async function handleSign(
   method: string,
   params: unknown[],
 ): Promise<unknown> {
-  const { address, walletReq, approvalPayload } = buildWalletRequest(method, params);
+  const { address, walletReq, approvalPayload } = buildWalletRequest(
+    method,
+    params,
+  );
 
   const channel = await resolveWalletChannel(deps, dappOrigin, address);
   const wallet = deps.registry.get(channel.walletId);
-  if (!wallet) throw new ProtocolError(ErrorCodes.Disconnected, "Owning wallet disconnected");
+  if (!wallet)
+    throw new ProtocolError(
+      ErrorCodes.Disconnected,
+      "Owning wallet disconnected",
+    );
 
   // Permission check: the dapp must hold a grant for this account.
   const granted =
-    (await deps.permissions.isGranted(dappOrigin, wallet.origin, address, "*")) ||
-    (await deps.permissions.isGranted(dappOrigin, wallet.origin, address, method));
+    (await deps.permissions.isGranted(
+      dappOrigin,
+      wallet.origin,
+      address,
+      "*",
+    )) ||
+    (await deps.permissions.isGranted(
+      dappOrigin,
+      wallet.origin,
+      address,
+      method,
+    ));
   if (!granted) {
-    throw new ProtocolError(ErrorCodes.Unauthorized, `No grant for ${address} from ${dappOrigin}`);
+    throw new ProtocolError(
+      ErrorCodes.Unauthorized,
+      `No grant for ${address} from ${dappOrigin}`,
+    );
   }
 
   const decision = await deps.approvals.request({
@@ -221,13 +266,22 @@ async function handleSign(
     walletName: wallet.name,
     account: address,
     payload: approvalPayload,
+    ...(wallet.capabilities?.smartAccounts !== undefined
+      ? { smartAccount: wallet.capabilities.smartAccounts }
+      : {}),
   });
   if (!decision.approved) throw ProtocolError.userRejected();
 
-  return deps.walletRouter.sendWalletRequest(channel.tabId, channel.corr, walletReq);
+  return deps.walletRouter.sendWalletRequest(
+    channel.tabId,
+    channel.corr,
+    walletReq,
+  );
 }
 
-function approvalKind(method: string): "signMessage" | "signTypedData" | "sendTransaction" {
+function approvalKind(
+  method: string,
+): "signMessage" | "signTypedData" | "sendTransaction" {
   if (method === "eth_sendTransaction") return "sendTransaction";
   if (method.startsWith("eth_signTypedData")) return "signTypedData";
   return "signMessage";
@@ -242,7 +296,11 @@ function buildWalletRequest(
     const [message, address] = params;
     const addr = asString(address);
     const msg = asString(message);
-    if (!addr || !msg) throw new ProtocolError(ErrorCodes.InvalidParams, "personal_sign: [message, address]");
+    if (!addr || !msg)
+      throw new ProtocolError(
+        ErrorCodes.InvalidParams,
+        "personal_sign: [message, address]",
+      );
     return {
       address: addr,
       walletReq: { id, kind: "signMessage", address: addr, message: msg },
@@ -253,7 +311,11 @@ function buildWalletRequest(
     const [address, data] = params;
     const addr = asString(address);
     const d = asString(data);
-    if (!addr || !d) throw new ProtocolError(ErrorCodes.InvalidParams, "eth_sign: [address, data]");
+    if (!addr || !d)
+      throw new ProtocolError(
+        ErrorCodes.InvalidParams,
+        "eth_sign: [address, data]",
+      );
     return {
       address: addr,
       walletReq: { id, kind: "signMessage", address: addr, message: d },
@@ -266,11 +328,19 @@ function buildWalletRequest(
     const parsed = typeof typed === "string" ? safeJson(typed) : typed;
     const td = TypedDataSchema.safeParse(parsed);
     if (!addr || !td.success) {
-      throw new ProtocolError(ErrorCodes.InvalidParams, "signTypedData: [address, typedData]");
+      throw new ProtocolError(
+        ErrorCodes.InvalidParams,
+        "signTypedData: [address, typedData]",
+      );
     }
     return {
       address: addr,
-      walletReq: { id, kind: "signTypedData", address: addr, typedData: td.data },
+      walletReq: {
+        id,
+        kind: "signTypedData",
+        address: addr,
+        typedData: td.data,
+      },
       approvalPayload: td.data,
     };
   }
@@ -278,7 +348,10 @@ function buildWalletRequest(
   const tx = params[0] as TransactionLike & { from?: string };
   const addr = asString(tx?.from);
   if (!tx || !addr) {
-    throw new ProtocolError(ErrorCodes.InvalidParams, "eth_sendTransaction: [{ from, ... }]");
+    throw new ProtocolError(
+      ErrorCodes.InvalidParams,
+      "eth_sendTransaction: [{ from, ... }]",
+    );
   }
   const { from: _from, ...txRest } = tx;
   return {
@@ -295,7 +368,9 @@ function buildWalletRequest(
 function safeJson(s: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(s);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+    return typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : null;
   } catch {
@@ -310,9 +385,16 @@ async function resolveWalletChannel(
 ): Promise<{ tabId: number; corr: string; walletId: string }> {
   const wallet = await deps.aggregator.route(dappOrigin, address);
   if (!wallet) {
-    throw new ProtocolError(ErrorCodes.Unauthorized, `No wallet can sign for ${address}`);
+    throw new ProtocolError(
+      ErrorCodes.Unauthorized,
+      `No wallet can sign for ${address}`,
+    );
   }
   const ch = deps.walletChannel(wallet.id);
-  if (!ch) throw new ProtocolError(ErrorCodes.Disconnected, "Wallet channel unavailable");
+  if (!ch)
+    throw new ProtocolError(
+      ErrorCodes.Disconnected,
+      "Wallet channel unavailable",
+    );
   return { ...ch, walletId: wallet.id };
 }

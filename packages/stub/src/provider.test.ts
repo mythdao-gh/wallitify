@@ -26,7 +26,9 @@ describe("InjectedProvider", () => {
       const req = e.data as { id: string };
       ch.port2.postMessage({ id: req.id, result: ["0xabc"] });
     };
-    await expect(provider.request({ method: "eth_accounts" })).resolves.toEqual(["0xabc"]);
+    await expect(provider.request({ method: "eth_accounts" })).resolves.toEqual(
+      ["0xabc"],
+    );
   });
 
   it("rejects with a coded error preserving code and data", async () => {
@@ -34,9 +36,14 @@ describe("InjectedProvider", () => {
     provider = new InjectedProvider(ch.port1);
     ch.port2.onmessage = (e) => {
       const req = e.data as { id: string };
-      ch.port2.postMessage({ id: req.id, error: { code: 4001, message: "denied", data: { x: 1 } } });
+      ch.port2.postMessage({
+        id: req.id,
+        error: { code: 4001, message: "denied", data: { x: 1 } },
+      });
     };
-    await expect(provider.request({ method: "personal_sign" })).rejects.toMatchObject({
+    await expect(
+      provider.request({ method: "personal_sign" }),
+    ).rejects.toMatchObject({
       message: "denied",
       code: 4001,
       data: { x: 1 },
@@ -51,7 +58,9 @@ describe("InjectedProvider", () => {
       ch.port2.postMessage({ id: "bogus", result: "nope" });
       ch.port2.postMessage({ id: req.id, result: "ok" });
     };
-    await expect(provider.request({ method: "eth_chainId" })).resolves.toBe("ok");
+    await expect(provider.request({ method: "eth_chainId" })).resolves.toBe(
+      "ok",
+    );
   });
 
   it("dispatches accountsChanged with a parsed string[] payload", async () => {
@@ -59,7 +68,10 @@ describe("InjectedProvider", () => {
     provider = new InjectedProvider(ch.port1);
     const listener = vi.fn();
     provider.on("accountsChanged", listener);
-    ch.port2.postMessage({ type: "accountsChanged", accounts: ["0x1", 42, "0x2"] });
+    ch.port2.postMessage({
+      type: "accountsChanged",
+      accounts: ["0x1", 42, "0x2"],
+    });
     await flush();
     expect(listener).toHaveBeenCalledWith(["0x1", "0x2"]);
   });
@@ -75,7 +87,10 @@ describe("InjectedProvider", () => {
     provider.on("disconnect", onDisconnect);
     ch.port2.postMessage({ type: "chainChanged", chainId: "0x1" });
     ch.port2.postMessage({ type: "connect", info: { chainId: "0x1" } });
-    ch.port2.postMessage({ type: "disconnect", error: { code: 4900, message: "dc" } });
+    ch.port2.postMessage({
+      type: "disconnect",
+      error: { code: 4900, message: "dc" },
+    });
     await flush();
     expect(onChain).toHaveBeenCalledWith("0x1");
     expect(onConnect).toHaveBeenCalledWith({ chainId: "0x1" });
@@ -99,13 +114,18 @@ describe("InjectedProvider", () => {
     const p = provider.request({ method: "eth_accounts" });
     provider.destroy();
     await expect(p).rejects.toThrow("disconnected");
-    await expect(provider.request({ method: "x" })).rejects.toThrow("disconnected");
+    await expect(provider.request({ method: "x" })).rejects.toThrow(
+      "disconnected",
+    );
   });
 });
 
 describe("transport", () => {
   it("transferPortToContent posts a stub-sourced envelope carrying the port", async () => {
-    const received: Array<{ env: PortEnvelope; ports: readonly MessagePort[] }> = [];
+    const received: Array<{
+      env: PortEnvelope;
+      ports: readonly MessagePort[];
+    }> = [];
     const handler = (e: Event) => {
       const me = e as MessageEvent;
       const env = me.data as PortEnvelope;
@@ -119,8 +139,14 @@ describe("transport", () => {
     // jsdom's window.postMessage neither supports transferables nor sets
     // event.source; dispatch the equivalent event manually (browser-verified
     // shape: data = envelope, ports = [transferred port]).
-    const env: PortEnvelope = { source: STUB_SOURCE, type: MSG_REGISTER_PORT, meta: { name: "W" } };
-    window.dispatchEvent(new MessageEvent("message", { data: env, ports: [ch.port1] }));
+    const env: PortEnvelope = {
+      source: STUB_SOURCE,
+      type: MSG_REGISTER_PORT,
+      meta: { name: "W" },
+    };
+    window.dispatchEvent(
+      new MessageEvent("message", { data: env, ports: [ch.port1] }),
+    );
     await flush();
     window.removeEventListener("message", handler);
     expect(received).toHaveLength(1);
@@ -140,8 +166,15 @@ describe("transport", () => {
       origin: window.location.origin,
       source: window,
     });
-    window.dispatchEvent(new MessageEvent("message", opts({ source: STUB_SOURCE, type: "x" })));
-    window.dispatchEvent(new MessageEvent("message", opts({ source: CONTENT_SOURCE, type: MSG_REGISTER_ACK })));
+    window.dispatchEvent(
+      new MessageEvent("message", opts({ source: STUB_SOURCE, type: "x" })),
+    );
+    window.dispatchEvent(
+      new MessageEvent(
+        "message",
+        opts({ source: CONTENT_SOURCE, type: MSG_REGISTER_ACK }),
+      ),
+    );
     await flush();
     off();
     expect(seen).toHaveLength(1);

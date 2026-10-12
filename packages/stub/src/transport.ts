@@ -27,7 +27,11 @@ export interface PortEnvelope {
  * Transfer a MessagePort from the stub to the content script.
  * The port travels in `event.ports[0]`.
  */
-export function transferPortToContent(type: string, port: MessagePort, meta?: unknown): void {
+export function transferPortToContent(
+  type: string,
+  port: MessagePort,
+  meta?: unknown,
+): void {
   const envelope: PortEnvelope = { source: STUB_SOURCE, type };
   if (meta !== undefined) envelope.meta = meta;
   window.postMessage(envelope, window.location.origin, [port]);
@@ -41,7 +45,8 @@ export function onContentMessage(
     if (event.source !== window) return;
     if (event.origin !== window.location.origin) return;
     const env = event.data as PortEnvelope | null;
-    if (!env || typeof env !== "object" || env.source !== CONTENT_SOURCE) return;
+    if (!env || typeof env !== "object" || env.source !== CONTENT_SOURCE)
+      return;
     handler(env, event.ports ?? []);
   };
   window.addEventListener("message", listener);

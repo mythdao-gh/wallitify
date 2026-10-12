@@ -4,9 +4,17 @@
  * go through the same stores the dapp path uses.
  */
 import type { ConfigStorage, WallitifyConfig } from "./config.js";
-import type { PermissionStore, PermissionGrant, AuditEntry } from "./permissions.js";
+import type {
+  PermissionStore,
+  PermissionGrant,
+  AuditEntry,
+} from "./permissions.js";
 import type { WalletRegistry, RegisteredWallet } from "./registry.js";
-import type { ApprovalManager, ApprovalRequest, ApprovalDecision } from "./approvals.js";
+import type {
+  ApprovalManager,
+  ApprovalRequest,
+  ApprovalDecision,
+} from "./approvals.js";
 
 export interface UiDeps {
   config: ConfigStorage;
@@ -31,17 +39,34 @@ export type UiMessage =
   | { kind: "setConfig"; patch: Partial<WallitifyConfig> }
   | { kind: "getAudit" }
   | { kind: "getPermissions"; dappOrigin?: string }
-  | { kind: "revoke"; dappOrigin: string; walletOrigin: string; account: string }
+  | {
+      kind: "revoke";
+      dappOrigin: string;
+      walletOrigin: string;
+      account: string;
+    }
   | { kind: "revokeAll"; dappOrigin: string }
   | { kind: "getApproval"; id: string }
   | { kind: "resolveApproval"; id: string; decision: ApprovalDecision };
 
 export type UiResponse =
-  | { ok: true; state?: UiState; config?: WallitifyConfig; audit?: AuditEntry[]; grants?: PermissionGrant[]; approval?: { id: string; req: ApprovalRequest } | null; resolved?: boolean }
+  | {
+      ok: true;
+      state?: UiState;
+      config?: WallitifyConfig;
+      audit?: AuditEntry[];
+      grants?: PermissionGrant[];
+      approval?: { id: string; req: ApprovalRequest } | null;
+      resolved?: boolean;
+    }
   | { ok: false; error: string };
 
 export function isUiMessage(msg: unknown): msg is UiMessage {
-  return typeof msg === "object" && msg !== null && typeof (msg as { kind?: unknown }).kind === "string";
+  return (
+    typeof msg === "object" &&
+    msg !== null &&
+    typeof (msg as { kind?: unknown }).kind === "string"
+  );
 }
 
 /** Sanitize a config patch: only known keys, correct primitive shapes. */
@@ -50,22 +75,67 @@ function sanitizeConfigPatch(patch: unknown): Partial<WallitifyConfig> | null {
   const p = patch as Record<string, unknown>;
   const out: Partial<WallitifyConfig> = {};
   if (typeof p["rpcUrl"] === "string") out.rpcUrl = p["rpcUrl"];
-  if (Array.isArray(p["fallbackRpcUrls"]) && p["fallbackRpcUrls"].every((u) => typeof u === "string")) {
+  if (
+    Array.isArray(p["fallbackRpcUrls"]) &&
+    p["fallbackRpcUrls"].every((u) => typeof u === "string")
+  ) {
     out.fallbackRpcUrls = p["fallbackRpcUrls"] as string[];
   }
-  if (typeof p["chainId"] === "number" && Number.isInteger(p["chainId"]) && p["chainId"] > 0) {
+  if (
+    typeof p["chainId"] === "number" &&
+    Number.isInteger(p["chainId"]) &&
+    p["chainId"] > 0
+  ) {
     out.chainId = p["chainId"];
   }
   if (typeof p["sessionRememberApprovals"] === "boolean") {
     out.sessionRememberApprovals = p["sessionRememberApprovals"];
   }
-  if (Array.isArray(p["blockedWalletOrigins"]) && p["blockedWalletOrigins"].every((o) => typeof o === "string")) {
+  if (
+    Array.isArray(p["blockedWalletOrigins"]) &&
+    p["blockedWalletOrigins"].every((o) => typeof o === "string")
+  ) {
     out.blockedWalletOrigins = p["blockedWalletOrigins"] as string[];
+  }
+  if (p["bundlers"] !== undefined) {
+    const b = sanitizeBundlers(p["bundlers"]);
+    if (b !== null) out.bundlers = b;
   }
   return out;
 }
 
-export async function handleUiMessage(deps: UiDeps, msg: UiMessage): Promise<UiResponse> {
+/** bundlers: Record<decimal chainId, { url, paymasterUrl? }> with http(s) urls. */
+function sanitizeBundlers(input: unknown): WallitifyConfig["bundlers"] | null {
+  if (typeof input !== "object" || input === null || Array.isArray(input))
+    return null;
+  const out: WallitifyConfig["bundlers"] = {};
+  for (const [chainId, entry] of Object.entries(
+    input as Record<string, unknown>,
+  )) {
+    if (!/^\d+$/.test(chainId) || Number.parseInt(chainId, 10) <= 0)
+      return null;
+    if (typeof entry !== "object" || entry === null) return null;
+    const e = entry as Record<string, unknown>;
+    if (typeof e["url"] !== "string" || !/^https?:\/\//.test(e["url"]))
+      return null;
+    const clean: { url: string; paymasterUrl?: string } = { url: e["url"] };
+    if (e["paymasterUrl"] !== undefined) {
+      if (
+        typeof e["paymasterUrl"] !== "string" ||
+        !/^https?:\/\//.test(e["paymasterUrl"])
+      )
+        return null;
+      clean.paymasterUrl = e["paymasterUrl"];
+    }
+    out[chainId] = clean;
+  }
+  return out;
+}
+
+export async function handleUiMessage(
+  deps: UiDeps,
+  msg: UiMessage,
+): Promise<UiResponse> {
   switch (msg.kind) {
     case "getState": {
       const config = await deps.config.get();
@@ -91,7 +161,11 @@ export async function handleUiMessage(deps: UiDeps, msg: UiMessage): Promise<UiR
       return { ok: true, grants };
     }
     case "revoke":
-      await deps.permissions.revoke(msg.dappOrigin, msg.walletOrigin, msg.account);
+      await deps.permissions.revoke(
+        msg.dappOrigin,
+        msg.walletOrigin,
+        msg.account,
+      );
       await deps.notifyRevocation?.(msg.dappOrigin);
       return { ok: true };
     case "revokeAll":
@@ -104,13 +178,18 @@ export async function handleUiMessage(deps: UiDeps, msg: UiMessage): Promise<UiR
       return { ok: true, approval: req ? { id: msg.id, req } : null };
     }
     case "resolveApproval":
-      return { ok: true, resolved: deps.approvals.resolve(msg.id, msg.decision) };
+      return {
+        ok: true,
+        resolved: deps.approvals.resolve(msg.id, msg.decision),
+      };
     default:
       return { ok: false, error: "unknown message kind" };
   }
 }
 
-async function allGrants(permissions: PermissionStore): Promise<PermissionGrant[]> {
+async function allGrants(
+  permissions: PermissionStore,
+): Promise<PermissionGrant[]> {
   // PermissionStore has no "list all" by design (dapp-scoped). Derive the
   // distinct dapp origins from the audit log, then collect per-dapp grants.
   const audit = await permissions.audit();

@@ -12,7 +12,11 @@ const DAPP = "https://dapp.example";
 const W1_ORIGIN = "https://wallet-one.example";
 const W2_ORIGIN = "https://wallet-two.example";
 
-function makeWallet(id: string, origin: string, registeredAt: number): Omit<RegisteredWallet, "registeredAt" | "accounts" | "seq"> {
+function makeWallet(
+  id: string,
+  origin: string,
+  registeredAt: number,
+): Omit<RegisteredWallet, "registeredAt" | "accounts" | "seq"> {
   return { id, origin, name: `Wallet ${id}` };
 }
 
@@ -42,7 +46,9 @@ describe("WalletRegistry", () => {
 
   it("blocks configured origins", () => {
     const reg = createRegistry();
-    expect(reg.isBlocked("https://evil.example", ["https://evil.example"])).toBe(true);
+    expect(
+      reg.isBlocked("https://evil.example", ["https://evil.example"]),
+    ).toBe(true);
     expect(reg.isBlocked(W1_ORIGIN, ["https://evil.example"])).toBe(false);
   });
 });
@@ -57,12 +63,20 @@ describe("PermissionStore", () => {
       methods: ["eth_accounts", "personal_sign"],
       approvedAt: 1,
     });
-    expect(await store.isGranted(DAPP, W1_ORIGIN, A1, "personal_sign")).toBe(true);
-    expect(await store.isGranted(DAPP, W1_ORIGIN, A1, "eth_sendTransaction")).toBe(false);
-    expect(await store.visibleAccounts(DAPP, W1_ORIGIN)).toEqual([A1.toLowerCase()]);
+    expect(await store.isGranted(DAPP, W1_ORIGIN, A1, "personal_sign")).toBe(
+      true,
+    );
+    expect(
+      await store.isGranted(DAPP, W1_ORIGIN, A1, "eth_sendTransaction"),
+    ).toBe(false);
+    expect(await store.visibleAccounts(DAPP, W1_ORIGIN)).toEqual([
+      A1.toLowerCase(),
+    ]);
 
     await store.revoke(DAPP, W1_ORIGIN, A1);
-    expect(await store.isGranted(DAPP, W1_ORIGIN, A1, "personal_sign")).toBe(false);
+    expect(await store.isGranted(DAPP, W1_ORIGIN, A1, "personal_sign")).toBe(
+      false,
+    );
 
     const audit = await store.audit();
     expect(audit.map((a) => a.action)).toEqual(["granted", "revoked"]);
@@ -70,9 +84,23 @@ describe("PermissionStore", () => {
 
   it("wildcard grants cover any method; revokeAll clears a dapp", async () => {
     const store = memoryPermissionStore();
-    await store.grant({ dappOrigin: DAPP, walletOrigin: W1_ORIGIN, account: A1, methods: ["*"], approvedAt: 1 });
-    await store.grant({ dappOrigin: DAPP, walletOrigin: W2_ORIGIN, account: A2, methods: ["eth_accounts"], approvedAt: 2 });
-    expect(await store.isGranted(DAPP, W1_ORIGIN, A1, "eth_sendTransaction")).toBe(true);
+    await store.grant({
+      dappOrigin: DAPP,
+      walletOrigin: W1_ORIGIN,
+      account: A1,
+      methods: ["*"],
+      approvedAt: 1,
+    });
+    await store.grant({
+      dappOrigin: DAPP,
+      walletOrigin: W2_ORIGIN,
+      account: A2,
+      methods: ["eth_accounts"],
+      approvedAt: 2,
+    });
+    expect(
+      await store.isGranted(DAPP, W1_ORIGIN, A1, "eth_sendTransaction"),
+    ).toBe(true);
     await store.revokeAll(DAPP);
     expect(await store.grantsForDapp(DAPP)).toHaveLength(0);
   });
@@ -97,19 +125,39 @@ describe("Aggregator", () => {
     registry.register(makeWallet("w2", W2_ORIGIN, 2));
     registry.setAccounts("w1", [A1]);
     registry.setAccounts("w2", [A2, A3]);
-    for (const [origin, acct] of [[W1_ORIGIN, A1], [W2_ORIGIN, A2], [W2_ORIGIN, A3]] as const) {
-      await permissions.grant({ dappOrigin: DAPP, walletOrigin: origin, account: acct, methods: ["*"], approvedAt: 1 });
+    for (const [origin, acct] of [
+      [W1_ORIGIN, A1],
+      [W2_ORIGIN, A2],
+      [W2_ORIGIN, A3],
+    ] as const) {
+      await permissions.grant({
+        dappOrigin: DAPP,
+        walletOrigin: origin,
+        account: acct,
+        methods: ["*"],
+        approvedAt: 1,
+      });
     }
     const merged = await agg.mergedAccounts(DAPP);
-    expect(merged.map((m) => m.address).sort()).toEqual([A1, A2, A3].map((a) => a.toLowerCase()).sort());
-    expect(merged.find((m) => m.address === A1.toLowerCase())?.walletName).toBe("Wallet w1");
+    expect(merged.map((m) => m.address).sort()).toEqual(
+      [A1, A2, A3].map((a) => a.toLowerCase()).sort(),
+    );
+    expect(merged.find((m) => m.address === A1.toLowerCase())?.walletName).toBe(
+      "Wallet w1",
+    );
   });
 
   it("excludes wallets/accounts without grants", async () => {
     const { registry, permissions, agg } = setup();
     registry.register(makeWallet("w1", W1_ORIGIN, 1));
     registry.setAccounts("w1", [A1, A2]);
-    await permissions.grant({ dappOrigin: DAPP, walletOrigin: W1_ORIGIN, account: A1, methods: ["*"], approvedAt: 1 });
+    await permissions.grant({
+      dappOrigin: DAPP,
+      walletOrigin: W1_ORIGIN,
+      account: A1,
+      methods: ["*"],
+      approvedAt: 1,
+    });
     const merged = await agg.mergedAccounts(DAPP);
     expect(merged).toHaveLength(1);
     expect(merged[0]!.address).toBe(A1.toLowerCase());
@@ -121,8 +169,20 @@ describe("Aggregator", () => {
     registry.register(makeWallet("w2", W2_ORIGIN, 2)); // newer
     registry.setAccounts("w1", [A1]);
     registry.setAccounts("w2", [A1]);
-    await permissions.grant({ dappOrigin: DAPP, walletOrigin: W1_ORIGIN, account: A1, methods: ["*"], approvedAt: 1 });
-    await permissions.grant({ dappOrigin: DAPP, walletOrigin: W2_ORIGIN, account: A1, methods: ["*"], approvedAt: 1 });
+    await permissions.grant({
+      dappOrigin: DAPP,
+      walletOrigin: W1_ORIGIN,
+      account: A1,
+      methods: ["*"],
+      approvedAt: 1,
+    });
+    await permissions.grant({
+      dappOrigin: DAPP,
+      walletOrigin: W2_ORIGIN,
+      account: A1,
+      methods: ["*"],
+      approvedAt: 1,
+    });
 
     const merged = await agg.mergedAccounts(DAPP);
     expect(merged).toHaveLength(1);
@@ -140,8 +200,20 @@ describe("Aggregator", () => {
     registry.register(makeWallet("w2", W2_ORIGIN, 2));
     registry.setAccounts("w1", [A1]);
     registry.setAccounts("w2", [A1]);
-    await permissions.grant({ dappOrigin: DAPP, walletOrigin: W1_ORIGIN, account: A1, methods: ["*"], approvedAt: 1 });
-    await permissions.grant({ dappOrigin: DAPP, walletOrigin: W2_ORIGIN, account: A1, methods: ["*"], approvedAt: 1 });
+    await permissions.grant({
+      dappOrigin: DAPP,
+      walletOrigin: W1_ORIGIN,
+      account: A1,
+      methods: ["*"],
+      approvedAt: 1,
+    });
+    await permissions.grant({
+      dappOrigin: DAPP,
+      walletOrigin: W2_ORIGIN,
+      account: A1,
+      methods: ["*"],
+      approvedAt: 1,
+    });
     const routed = await agg.route(DAPP, A1);
     expect(routed?.origin).toBe(W1_ORIGIN);
   });
@@ -161,7 +233,10 @@ describe("RpcClient", () => {
       ok: true,
       json: () => Promise.resolve({ result: "0x1" }),
     });
-    const client = createRpcClient({ urls: ["https://a.example"], fetchImpl: fetchImpl as unknown as typeof fetch });
+    const client = createRpcClient({
+      urls: ["https://a.example"],
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
     await expect(client.call("eth_chainId")).resolves.toBe("0x1");
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
@@ -170,7 +245,10 @@ describe("RpcClient", () => {
     const fetchImpl = vi
       .fn()
       .mockRejectedValueOnce(new Error("down"))
-      .mockResolvedValue({ ok: true, json: () => Promise.resolve({ result: "ok" }) });
+      .mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ result: "ok" }),
+      });
     const client = createRpcClient({
       urls: ["https://a.example", "https://b.example"],
       fetchImpl: fetchImpl as unknown as typeof fetch,
@@ -185,15 +263,24 @@ describe("RpcClient", () => {
   it("surfaces JSON-RPC errors with code", async () => {
     const fetchImpl = vi.fn().mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ error: { code: -32601, message: "not found" } }),
+      json: () =>
+        Promise.resolve({ error: { code: -32601, message: "not found" } }),
     });
-    const client = createRpcClient({ urls: ["https://a.example"], fetchImpl: fetchImpl as unknown as typeof fetch });
-    await expect(client.call("eth_nope")).rejects.toMatchObject({ code: -32601 });
+    const client = createRpcClient({
+      urls: ["https://a.example"],
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    await expect(client.call("eth_nope")).rejects.toMatchObject({
+      code: -32601,
+    });
     await expect(client.call("eth_nope")).rejects.toBeInstanceOf(RpcError);
   });
 
   it("defaults to the llama endpoint when no URLs configured", () => {
-    const client = createRpcClient({ urls: [], fetchImpl: vi.fn() as unknown as typeof fetch });
+    const client = createRpcClient({
+      urls: [],
+      fetchImpl: vi.fn() as unknown as typeof fetch,
+    });
     expect(client.currentUrl()).toBe(DEFAULT_CONFIG.rpcUrl);
   });
 });

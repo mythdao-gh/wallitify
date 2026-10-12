@@ -45,7 +45,11 @@ function install(): void {
   // SAFETY: Window has no index signature; we read a single optional custom
   // property and validate it with a type guard before use.
   const existing = (window as unknown as Record<string, unknown>)["wallitify"];
-  if (existing && typeof existing === "object" && (existing as WallitifyApi).apiVersion === 1) {
+  if (
+    existing &&
+    typeof existing === "object" &&
+    (existing as WallitifyApi).apiVersion === 1
+  ) {
     return;
   }
 
@@ -76,28 +80,32 @@ function install(): void {
       // Prevent unhandled rejection if the wallet never awaits ack.
       ack.catch(() => {});
 
-      const unsubscribe = onContentMessage((env: PortEnvelope, ports: readonly MessagePort[]) => {
-        if (env.type !== MSG_REGISTER_ACK) return;
-        const data = env.data as { walletId?: unknown } | undefined;
-        if (data && typeof data.walletId === "string") {
-          ackResolve({ walletId: data.walletId });
-        } else {
-          ackReject(new Error("wallitify: malformed registration ack"));
-        }
-        // Once acked, this registration's reverse port (if any) belongs to
-        // the wallet session; route subsequent wallet events to it.
-        if (ports.length > 0 && ports[0]) {
-          channel.port1.postMessage({ __wallitifyReversePort: true });
-          // The reverse port is handed to the wallet via a message on its
-          // own session port so the SDK can pick it up.
-          try {
-            channel.port1.postMessage({ type: "wallitify:reverse-port" }, [ports[0]]);
-          } catch {
-            // transfer may fail if already neutered; ignore
+      const unsubscribe = onContentMessage(
+        (env: PortEnvelope, ports: readonly MessagePort[]) => {
+          if (env.type !== MSG_REGISTER_ACK) return;
+          const data = env.data as { walletId?: unknown } | undefined;
+          if (data && typeof data.walletId === "string") {
+            ackResolve({ walletId: data.walletId });
+          } else {
+            ackReject(new Error("wallitify: malformed registration ack"));
           }
-        }
-        unsubscribe();
-      });
+          // Once acked, this registration's reverse port (if any) belongs to
+          // the wallet session; route subsequent wallet events to it.
+          if (ports.length > 0 && ports[0]) {
+            channel.port1.postMessage({ __wallitifyReversePort: true });
+            // The reverse port is handed to the wallet via a message on its
+            // own session port so the SDK can pick it up.
+            try {
+              channel.port1.postMessage({ type: "wallitify:reverse-port" }, [
+                ports[0],
+              ]);
+            } catch {
+              // transfer may fail if already neutered; ignore
+            }
+          }
+          unsubscribe();
+        },
+      );
 
       transferPortToContent(MSG_REGISTER_PORT, channel.port2, cleanMeta);
 
@@ -148,7 +156,9 @@ function exposeProvider(provider: InjectedProvider): void {
   }
 
   window.dispatchEvent(new Event("ethereum#initialized"));
-  window.dispatchEvent(new CustomEvent("wallitify:provider", { detail: { apiVersion: 1 } }));
+  window.dispatchEvent(
+    new CustomEvent("wallitify:provider", { detail: { apiVersion: 1 } }),
+  );
 }
 
 // Wallet events from the extension are forwarded onto sessions by the SDK;

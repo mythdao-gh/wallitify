@@ -92,6 +92,11 @@
         {#if req.walletName || req.walletOrigin}
           <p class="origin-label">Using wallet</p>
           <p class="origin">{req.walletName} <span class="dim">({req.walletOrigin})</span></p>
+          {#if req.smartAccount}
+            <p class="smart-badge" title="ERC-4337 smart account">
+              ⬡ Smart account — deployed on first transaction if needed
+            </p>
+          {/if}
         {/if}
 
         {#if req.account}
@@ -171,6 +176,15 @@
     margin: 0;
     font-weight: 600;
     word-break: break-all;
+  }
+  .smart-badge {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 2px 8px;
+    font-size: 0.75rem;
+    border-radius: 999px;
+    background: var(--m3-scheme-tertiary-container, #ffd8e4);
+    color: var(--m3-scheme-on-tertiary-container, #31111d);
   }
   .dim {
     opacity: 0.65;

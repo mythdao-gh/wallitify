@@ -19,7 +19,11 @@ export interface WalletRouterDeps {
 }
 
 export interface WalletRouter {
-  sendWalletRequest(tabId: number, corr: string, req: WalletRequest): Promise<unknown>;
+  sendWalletRequest(
+    tabId: number,
+    corr: string,
+    req: WalletRequest,
+  ): Promise<unknown>;
   /** Called when a wallet response arrives from the relay. */
   resolveWalletResponse(tabId: number, corr: string, res: WalletResponse): void;
   /** Fail all pending requests for a channel (e.g. on disconnect). */
@@ -30,7 +34,11 @@ export function createWalletRouter(deps: WalletRouterDeps): WalletRouter {
   const timeout = deps.timeoutMs ?? WALLET_REQUEST_TIMEOUT_MS;
   const pendingMap = new Map<
     string,
-    { resolve: (v: unknown) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> }
+    {
+      resolve: (v: unknown) => void;
+      reject: (e: unknown) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
   >();
 
   function key(tabId: number, corr: string, id: string): string {
@@ -43,7 +51,9 @@ export function createWalletRouter(deps: WalletRouterDeps): WalletRouter {
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           pendingMap.delete(k);
-          reject(new ProtocolError(ErrorCodes.Timeout, "Wallet request timed out"));
+          reject(
+            new ProtocolError(ErrorCodes.Timeout, "Wallet request timed out"),
+          );
         }, timeout);
         pendingMap.set(k, { resolve, reject, timer });
         deps.sendToWallet(tabId, corr, req);
@@ -57,7 +67,9 @@ export function createWalletRouter(deps: WalletRouterDeps): WalletRouter {
       clearTimeout(entry.timer);
       pendingMap.delete(k);
       if (res.error) {
-        entry.reject(new ProtocolError(res.error.code, res.error.message, res.error.data));
+        entry.reject(
+          new ProtocolError(res.error.code, res.error.message, res.error.data),
+        );
       } else {
         entry.resolve(res.result);
       }
@@ -69,7 +81,9 @@ export function createWalletRouter(deps: WalletRouterDeps): WalletRouter {
         if (k.startsWith(prefix)) {
           clearTimeout(entry.timer);
           pendingMap.delete(k);
-          entry.reject(new ProtocolError(ErrorCodes.Disconnected, "Wallet disconnected"));
+          entry.reject(
+            new ProtocolError(ErrorCodes.Disconnected, "Wallet disconnected"),
+          );
         }
       }
     },

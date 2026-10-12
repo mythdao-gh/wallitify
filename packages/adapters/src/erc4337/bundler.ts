@@ -36,11 +36,14 @@ export function toUserOperationJson(op: UserOperation): UserOperationJson {
   };
   if (op.factory) {
     json.factory = op.factory;
-    if (op.factoryData && op.factoryData !== "0x") json.factoryData = op.factoryData;
+    if (op.factoryData && op.factoryData !== "0x")
+      json.factoryData = op.factoryData;
   }
   if (op.paymaster) {
     json.paymaster = op.paymaster;
-    json.paymasterVerificationGasLimit = hexQuantity(op.paymasterVerificationGasLimit);
+    json.paymasterVerificationGasLimit = hexQuantity(
+      op.paymasterVerificationGasLimit,
+    );
     json.paymasterPostOpGasLimit = hexQuantity(op.paymasterPostOpGasLimit);
     if (op.paymasterData) json.paymasterData = op.paymasterData;
   }
@@ -64,7 +67,11 @@ export interface UserOperationReceiptResult {
   actualGasCost: string;
   actualGasUsed: string;
   success: boolean;
-  receipt: { transactionHash: string; blockNumber: string; [k: string]: unknown };
+  receipt: {
+    transactionHash: string;
+    blockNumber: string;
+    [k: string]: unknown;
+  };
   [k: string]: unknown;
 }
 
@@ -91,8 +98,12 @@ async function jsonRpc<T>(
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: rpcId, method, params }),
   });
-  if (!res.ok) throw new BundlerError(res.status, `${method}: HTTP ${res.status}`);
-  const body = (await res.json()) as { result?: unknown; error?: { code: number; message: string } };
+  if (!res.ok)
+    throw new BundlerError(res.status, `${method}: HTTP ${res.status}`);
+  const body = (await res.json()) as {
+    result?: unknown;
+    error?: { code: number; message: string };
+  };
   if (body.error) throw new BundlerError(body.error.code, body.error.message);
   return body.result as T;
 }
@@ -106,7 +117,9 @@ export interface BundlerClientOptions {
 export interface BundlerClient {
   estimateUserOperationGas(op: UserOperation): Promise<GasEstimate>;
   sendUserOperation(op: UserOperation): Promise<string>;
-  getUserOperationReceipt(userOpHash: string): Promise<UserOperationReceiptResult | null>;
+  getUserOperationReceipt(
+    userOpHash: string,
+  ): Promise<UserOperationReceiptResult | null>;
   supportedEntryPoints(): Promise<string[]>;
 }
 
@@ -114,15 +127,21 @@ export function createBundlerClient(opts: BundlerClientOptions): BundlerClient {
   const fetcher = opts.fetchImpl ?? fetch;
   return {
     estimateUserOperationGas: (op) =>
-      jsonRpc<Record<string, string>>(fetcher, opts.url, "eth_estimateUserOperationGas", [
-        toUserOperationJson(op),
-        opts.entryPoint,
-      ]).then((r) => ({
+      jsonRpc<Record<string, string>>(
+        fetcher,
+        opts.url,
+        "eth_estimateUserOperationGas",
+        [toUserOperationJson(op), opts.entryPoint],
+      ).then((r) => ({
         callGasLimit: BigInt(r["callGasLimit"]!),
         verificationGasLimit: BigInt(r["verificationGasLimit"]!),
         preVerificationGas: BigInt(r["preVerificationGas"]!),
         ...(r["paymasterVerificationGasLimit"] !== undefined
-          ? { paymasterVerificationGasLimit: BigInt(r["paymasterVerificationGasLimit"]) }
+          ? {
+              paymasterVerificationGasLimit: BigInt(
+                r["paymasterVerificationGasLimit"],
+              ),
+            }
           : {}),
         ...(r["paymasterPostOpGasLimit"] !== undefined
           ? { paymasterPostOpGasLimit: BigInt(r["paymasterPostOpGasLimit"]) }
@@ -134,9 +153,12 @@ export function createBundlerClient(opts: BundlerClientOptions): BundlerClient {
         opts.entryPoint,
       ]),
     getUserOperationReceipt: (userOpHash) =>
-      jsonRpc<UserOperationReceiptResult | null>(fetcher, opts.url, "eth_getUserOperationReceipt", [
-        userOpHash,
-      ]),
+      jsonRpc<UserOperationReceiptResult | null>(
+        fetcher,
+        opts.url,
+        "eth_getUserOperationReceipt",
+        [userOpHash],
+      ),
     supportedEntryPoints: () =>
       jsonRpc<string[]>(fetcher, opts.url, "eth_supportedEntryPoints", []),
   };

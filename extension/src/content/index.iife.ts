@@ -61,11 +61,19 @@ function handleBgMessage(msg: unknown): void {
 
   // Page-directed envelopes (no port correlation).
   if (m.kind === MSG_REGISTER_ACK) {
-    postToPage({ source: CONTENT_SOURCE, type: MSG_REGISTER_ACK, data: m.data });
+    postToPage({
+      source: CONTENT_SOURCE,
+      type: MSG_REGISTER_ACK,
+      data: m.data,
+    });
     return;
   }
   if (m.kind === MSG_WALLET_EVENT) {
-    postToPage({ source: CONTENT_SOURCE, type: MSG_WALLET_EVENT, data: m.data });
+    postToPage({
+      source: CONTENT_SOURCE,
+      type: MSG_WALLET_EVENT,
+      data: m.data,
+    });
     return;
   }
 
@@ -88,7 +96,11 @@ function ensureBgPort(): chrome.runtime.Port {
     // Fail all page ports so pending stub requests reject.
     for (const [corr, port] of pagePorts) {
       try {
-        port.postMessage({ id: undefined, type: "disconnect", error: { code: 4900, message: "Extension disconnected" } });
+        port.postMessage({
+          id: undefined,
+          type: "disconnect",
+          error: { code: 4900, message: "Extension disconnected" },
+        });
         port.close();
       } catch {
         // already closed
@@ -124,7 +136,12 @@ window.addEventListener("message", (event: MessageEvent) => {
 
   // Announce the channel so the background can classify it.
   ensureBgPort().postMessage({
-    kind: env.type === MSG_REGISTER_PORT ? "register" : env.type === MSG_DAPP_PORT ? "dapp" : "relay",
+    kind:
+      env.type === MSG_REGISTER_PORT
+        ? "register"
+        : env.type === MSG_DAPP_PORT
+          ? "dapp"
+          : "relay",
     corr,
     meta: env.meta,
     pageOrigin: window.location.origin,

@@ -51,8 +51,12 @@ async function jsonRpc<T>(
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: rpcId, method, params }),
   });
-  if (!res.ok) throw new BundlerError(res.status, `${method}: HTTP ${res.status}`);
-  const body = (await res.json()) as { result?: unknown; error?: { code: number; message: string } };
+  if (!res.ok)
+    throw new BundlerError(res.status, `${method}: HTTP ${res.status}`);
+  const body = (await res.json()) as {
+    result?: unknown;
+    error?: { code: number; message: string };
+  };
   if (body.error) throw new BundlerError(body.error.code, body.error.message);
   return body.result as T;
 }
@@ -70,7 +74,11 @@ function parsePaymasterResult(raw: RawPaymasterResult): PaymasterStubData {
     paymaster: raw.paymaster,
     paymasterData: raw.paymasterData,
     ...(raw.paymasterVerificationGasLimit !== undefined
-      ? { paymasterVerificationGasLimit: BigInt(raw.paymasterVerificationGasLimit) }
+      ? {
+          paymasterVerificationGasLimit: BigInt(
+            raw.paymasterVerificationGasLimit,
+          ),
+        }
       : {}),
     ...(raw.paymasterPostOpGasLimit !== undefined
       ? { paymasterPostOpGasLimit: BigInt(raw.paymasterPostOpGasLimit) }
@@ -79,7 +87,9 @@ function parsePaymasterResult(raw: RawPaymasterResult): PaymasterStubData {
   };
 }
 
-export function createPaymasterClient(opts: PaymasterClientOptions): PaymasterClient {
+export function createPaymasterClient(
+  opts: PaymasterClientOptions,
+): PaymasterClient {
   const fetcher = opts.fetchImpl ?? fetch;
   const params = (op: UserOperation): unknown[] => [
     toUserOperationJson(op),
@@ -89,12 +99,18 @@ export function createPaymasterClient(opts: PaymasterClientOptions): PaymasterCl
   ];
   return {
     getPaymasterStubData: (op) =>
-      jsonRpc<RawPaymasterResult>(fetcher, opts.url, "pm_getPaymasterStubData", params(op)).then(
-        parsePaymasterResult,
-      ),
+      jsonRpc<RawPaymasterResult>(
+        fetcher,
+        opts.url,
+        "pm_getPaymasterStubData",
+        params(op),
+      ).then(parsePaymasterResult),
     getPaymasterData: (op) =>
-      jsonRpc<RawPaymasterResult>(fetcher, opts.url, "pm_getPaymasterData", params(op)).then(
-        parsePaymasterResult,
-      ),
+      jsonRpc<RawPaymasterResult>(
+        fetcher,
+        opts.url,
+        "pm_getPaymasterData",
+        params(op),
+      ).then(parsePaymasterResult),
   };
 }

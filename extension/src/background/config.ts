@@ -13,6 +13,11 @@ export interface WallitifyConfig {
   blockedWalletOrigins: string[];
   /** Per-dapp settings keyed by dapp origin. */
   perDapp: Record<string, { preferredWallets: string[] }>;
+  /**
+   * Per-chain ERC-4337 bundler (and optional paymaster), keyed by decimal
+   * chain id. Smart wallets use these as the write path; rpcUrl stays reads.
+   */
+  bundlers: Record<string, { url: string; paymasterUrl?: string }>;
 }
 
 export const DEFAULT_CONFIG: WallitifyConfig = {
@@ -22,6 +27,7 @@ export const DEFAULT_CONFIG: WallitifyConfig = {
   sessionRememberApprovals: false,
   blockedWalletOrigins: [],
   perDapp: {},
+  bundlers: {},
 };
 
 export interface ConfigStorage {
@@ -34,7 +40,10 @@ export function chromeConfigStorage(): ConfigStorage {
   return {
     async get() {
       const raw = await chrome.storage.sync.get("config");
-      return { ...DEFAULT_CONFIG, ...(raw["config"] as Partial<WallitifyConfig> | undefined) };
+      return {
+        ...DEFAULT_CONFIG,
+        ...(raw["config"] as Partial<WallitifyConfig> | undefined),
+      };
     },
     async set(patch) {
       const current = await this.get();
@@ -46,7 +55,9 @@ export function chromeConfigStorage(): ConfigStorage {
 }
 
 /** In-memory config store for tests. */
-export function memoryConfigStorage(initial?: Partial<WallitifyConfig>): ConfigStorage {
+export function memoryConfigStorage(
+  initial?: Partial<WallitifyConfig>,
+): ConfigStorage {
   let current: WallitifyConfig = { ...DEFAULT_CONFIG, ...initial };
   return {
     get: () => Promise.resolve(current),

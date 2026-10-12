@@ -8,7 +8,8 @@ import type { BundlerClient } from "./bundler.js";
 import type { PaymasterClient } from "./paymaster.js";
 import { ErrorCodes } from "@gkgo/wallet-protocol";
 
-const OWNER_KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
+const OWNER_KEY =
+  "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
 const ownerWallet = new Wallet(OWNER_KEY);
 const SMART = "0x9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a";
 const TARGET = "0x2222222222222222222222222222222222222222";
@@ -18,7 +19,8 @@ const PAYMASTER = "0x4444444444444444444444444444444444444444";
 function fakeRpc(opts: { deployed: boolean; nonce: bigint }): Provider {
   return {
     getCode: () => Promise.resolve(opts.deployed ? "0x6001600155" : "0x"),
-    call: () => Promise.resolve("0x" + opts.nonce.toString(16).padStart(64, "0")),
+    call: () =>
+      Promise.resolve("0x" + opts.nonce.toString(16).padStart(64, "0")),
     getFeeData: () =>
       Promise.resolve({
         maxFeePerGas: 1_000_000_000n,
@@ -88,8 +90,14 @@ function fakePaymaster(captured: Captured): PaymasterClient {
   };
 }
 
-function makeAdapter(captured: Captured, opts?: { deployed?: boolean; withPaymaster?: boolean }) {
-  const owner = signerAdapter({ accounts: [fromEthersWallet(ownerWallet)], chainId: 1 });
+function makeAdapter(
+  captured: Captured,
+  opts?: { deployed?: boolean; withPaymaster?: boolean },
+) {
+  const owner = signerAdapter({
+    accounts: [fromEthersWallet(ownerWallet)],
+    chainId: 1,
+  });
   return smartWalletAdapter({
     owner,
     account: {
@@ -99,7 +107,9 @@ function makeAdapter(captured: Captured, opts?: { deployed?: boolean; withPaymas
     chainId: 1,
     rpc: fakeRpc({ deployed: opts?.deployed ?? true, nonce: 7n }),
     bundlerClient: fakeBundler(captured),
-    ...(opts?.withPaymaster ? { paymasterClient: fakePaymaster(captured) } : {}),
+    ...(opts?.withPaymaster
+      ? { paymasterClient: fakePaymaster(captured) }
+      : {}),
     receiptPollMs: 1,
   });
 }
@@ -187,14 +197,21 @@ describe("smartWalletAdapter", () => {
   it("switchChain accepts only the configured chain", async () => {
     const captured: Captured = { sent: [], estimates: 0, paymasterCalls: [] };
     const adapter = makeAdapter(captured);
-    expect(await adapter({ id: "6", kind: "switchChain", chainId: 1 })).toBeNull();
-    await expect(adapter({ id: "7", kind: "switchChain", chainId: 137 })).rejects.toMatchObject({
+    expect(
+      await adapter({ id: "6", kind: "switchChain", chainId: 1 }),
+    ).toBeNull();
+    await expect(
+      adapter({ id: "7", kind: "switchChain", chainId: 137 }),
+    ).rejects.toMatchObject({
       code: ErrorCodes.ChainDisconnected,
     });
   });
 
   it("receipt failure surfaces as an error", async () => {
-    const owner = signerAdapter({ accounts: [fromEthersWallet(ownerWallet)], chainId: 1 });
+    const owner = signerAdapter({
+      accounts: [fromEthersWallet(ownerWallet)],
+      chainId: 1,
+    });
     const failingBundler: BundlerClient = {
       ...fakeBundler({ sent: [], estimates: 0, paymasterCalls: [] }),
       getUserOperationReceipt: () =>
@@ -217,7 +234,12 @@ describe("smartWalletAdapter", () => {
       bundlerClient: failingBundler,
     });
     await expect(
-      adapter({ id: "8", kind: "sendTransaction", address: SMART, tx: { to: TARGET } }),
+      adapter({
+        id: "8",
+        kind: "sendTransaction",
+        address: SMART,
+        tx: { to: TARGET },
+      }),
     ).rejects.toMatchObject({ code: ErrorCodes.InternalError });
   });
 
@@ -228,7 +250,9 @@ describe("smartWalletAdapter", () => {
       id: "9",
       kind: "custom",
       method: "eth_sendUserOperation",
-      params: [{ sender: SMART, nonce: "0x1", callData: "0x", signature: "0x00" }],
+      params: [
+        { sender: SMART, nonce: "0x1", callData: "0x", signature: "0x00" },
+      ],
     });
     expect(hash).toBe("0xophash1234");
     expect(captured.sent[0]!.sender).toBe(SMART);

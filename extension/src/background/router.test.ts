@@ -6,7 +6,12 @@ import { createAggregator } from "./aggregator.js";
 import { memoryConfigStorage } from "./config.js";
 import { createWalletRouter } from "./wallet-router.js";
 import { createApprovalManager } from "./approvals.js";
-import { ErrorCodes, type DappRequest, type DappResponse, type WalletRequest } from "@gkgo/wallet-protocol";
+import {
+  ErrorCodes,
+  type DappRequest,
+  type DappResponse,
+  type WalletRequest,
+} from "@gkgo/wallet-protocol";
 
 const A1 = "0x1111111111111111111111111111111111111111";
 const A2 = "0x2222222222222222222222222222222222222222";
@@ -31,7 +36,11 @@ function makeHarness(opts?: { autoApprove?: boolean }): Harness {
 
   const permissions = memoryPermissionStore();
   const configStorage = memoryConfigStorage();
-  const aggregator = createAggregator({ registry, permissions, getConfig: () => configStorage.get() });
+  const aggregator = createAggregator({
+    registry,
+    permissions,
+    getConfig: () => configStorage.get(),
+  });
 
   const sentToWallet: WalletRequest[] = [];
   const walletRouter = createWalletRouter({
@@ -39,7 +48,10 @@ function makeHarness(opts?: { autoApprove?: boolean }): Harness {
       sentToWallet.push(req);
       // Auto-answer the request so promises resolve.
       queueMicrotask(() =>
-        walletRouter.resolveWalletResponse(_tabId, _corr, { id: req.id, result: "0xsigned" }),
+        walletRouter.resolveWalletResponse(_tabId, _corr, {
+          id: req.id,
+          result: "0xsigned",
+        }),
       );
     },
   });
@@ -65,7 +77,11 @@ function makeHarness(opts?: { autoApprove?: boolean }): Harness {
     },
     dappOrigin: () => DAPP,
     walletChannel: (walletId) =>
-      walletId === "w1" ? { tabId: 1, corr: "c1" } : walletId === "w2" ? { tabId: 2, corr: "c2" } : null,
+      walletId === "w1"
+        ? { tabId: 1, corr: "c1" }
+        : walletId === "w2"
+          ? { tabId: 2, corr: "c2" }
+          : null,
   };
 
   const responses: DappResponse[] = [];
@@ -73,7 +89,8 @@ function makeHarness(opts?: { autoApprove?: boolean }): Harness {
     deps,
     sentToWallet,
     approveAll: () => {
-      for (const [id] of approvals.pending()) approvals.resolve(id, { approved: true });
+      for (const [id] of approvals.pending())
+        approvals.resolve(id, { approved: true });
     },
     lastResponse: () => responses[responses.length - 1],
     call: (method, params) => {
@@ -115,7 +132,11 @@ describe("routeDappRequest", () => {
     const res = await h.call("personal_sign", ["hello", A2]);
     expect(res.result).toBe("0xsigned");
     const req = h.sentToWallet.find((r) => r.kind === "signMessage");
-    expect(req).toMatchObject({ kind: "signMessage", address: A2, message: "hello" });
+    expect(req).toMatchObject({
+      kind: "signMessage",
+      address: A2,
+      message: "hello",
+    });
   });
 
   it("rejects signing for ungranted accounts with Unauthorized", async () => {
@@ -129,7 +150,9 @@ describe("routeDappRequest", () => {
   it("eth_sendTransaction strips from and forwards the tx", async () => {
     const h = makeHarness();
     await h.call("eth_requestAccounts");
-    const res = await h.call("eth_sendTransaction", [{ from: A1, to: A2, value: "0x01" }]);
+    const res = await h.call("eth_sendTransaction", [
+      { from: A1, to: A2, value: "0x01" },
+    ]);
     expect(res.result).toBe("0xsigned");
     const req = h.sentToWallet.find((r) => r.kind === "sendTransaction");
     expect(req).toMatchObject({ kind: "sendTransaction", address: A1 });
@@ -164,7 +187,11 @@ describe("routeDappRequest", () => {
     registry.setAccounts("w1", [A1]);
     const permissions = memoryPermissionStore();
     const configStorage = memoryConfigStorage();
-    const aggregator = createAggregator({ registry, permissions, getConfig: () => configStorage.get() });
+    const aggregator = createAggregator({
+      registry,
+      permissions,
+      getConfig: () => configStorage.get(),
+    });
     const approvals = createApprovalManager((id) => {
       queueMicrotask(() => approvals.resolve(id, { approved: false }));
     });
@@ -181,7 +208,13 @@ describe("routeDappRequest", () => {
       walletChannel: () => ({ tabId: 1, corr: "c1" }),
     };
     const res = await new Promise<DappResponse>((resolve) =>
-      routeDappRequest(deps, 1, "dc1", { id: "x", method: "eth_requestAccounts" }, resolve),
+      routeDappRequest(
+        deps,
+        1,
+        "dc1",
+        { id: "x", method: "eth_requestAccounts" },
+        resolve,
+      ),
     );
     expect(res.error?.code).toBe(ErrorCodes.UserRejectedRequest);
   });

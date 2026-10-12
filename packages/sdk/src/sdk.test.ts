@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { serveSession } from "./session.js";
-import { toEip1193, requestOverPort, WallitifySigner, type SessionRequest } from "./ethers.js";
+import {
+  toEip1193,
+  requestOverPort,
+  WallitifySigner,
+  type SessionRequest,
+} from "./ethers.js";
 import { registerWallet } from "./register.js";
-import { ProtocolError, type WalletRequest, type WalletResponse } from "@gkgo/wallet-protocol";
+import {
+  ProtocolError,
+  type WalletRequest,
+  type WalletResponse,
+} from "@gkgo/wallet-protocol";
 
 /** Flush the async port pump. */
 function flush(): Promise<void> {
@@ -31,7 +40,12 @@ describe("serveSession", () => {
     serveSession(ch.port1, () => Promise.reject(ProtocolError.userRejected()));
     const responses: WalletResponse[] = [];
     ch.port2.onmessage = (e) => responses.push(e.data as WalletResponse);
-    ch.port2.postMessage({ id: "2", kind: "signMessage", address: "0x1111111111111111111111111111111111111111", message: "m" });
+    ch.port2.postMessage({
+      id: "2",
+      kind: "signMessage",
+      address: "0x1111111111111111111111111111111111111111",
+      message: "m",
+    });
     await flush();
     expect(responses[0]?.error?.code).toBe(4001);
   });
@@ -68,8 +82,12 @@ describe("toEip1193", () => {
 
   it("maps eth_accounts to getAccounts", async () => {
     const provider = toEip1193(fake);
-    await expect(provider.request({ method: "eth_accounts" })).resolves.toEqual(["0xabc"]);
-    expect(fake).toHaveBeenCalledWith(expect.objectContaining({ kind: "getAccounts" }));
+    await expect(provider.request({ method: "eth_accounts" })).resolves.toEqual(
+      ["0xabc"],
+    );
+    expect(fake).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "getAccounts" }),
+    );
   });
 
   it("maps personal_sign to signMessage", async () => {
@@ -78,7 +96,11 @@ describe("toEip1193", () => {
       provider.request({ method: "personal_sign", params: ["hi", "0xabc"] }),
     ).resolves.toBe("0xsig");
     expect(fake).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "signMessage", address: "0xabc", message: "hi" }),
+      expect.objectContaining({
+        kind: "signMessage",
+        address: "0xabc",
+        message: "hi",
+      }),
     );
   });
 
@@ -107,17 +129,28 @@ describe("requestOverPort", () => {
     const request = requestOverPort(ch.port1);
     ch.port2.onmessage = (e) => {
       const req = e.data as WalletRequest;
-      ch.port2.postMessage({ id: req.id, error: { code: 4001, message: "no" } });
+      ch.port2.postMessage({
+        id: req.id,
+        error: { code: 4001, message: "no" },
+      });
     };
-    await expect(request({ id: "", kind: "getAccounts" })).rejects.toMatchObject({ code: 4001 });
+    await expect(
+      request({ id: "", kind: "getAccounts" }),
+    ).rejects.toMatchObject({ code: 4001 });
   });
 });
 
 describe("WallitifySigner", () => {
   it("signs messages through the session request fn", async () => {
     const request: SessionRequest = vi.fn(async () => "0xsignature");
-    const signer = new WallitifySigner("0x1111111111111111111111111111111111111111", request, null);
-    await expect(signer.getAddress()).resolves.toBe("0x1111111111111111111111111111111111111111");
+    const signer = new WallitifySigner(
+      "0x1111111111111111111111111111111111111111",
+      request,
+      null,
+    );
+    await expect(signer.getAddress()).resolves.toBe(
+      "0x1111111111111111111111111111111111111111",
+    );
     await expect(signer.signMessage("hello")).resolves.toBe("0xsignature");
     expect(request).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "signMessage", message: "hello" }),
@@ -126,7 +159,11 @@ describe("WallitifySigner", () => {
 
   it("signTypedData strips EIP712Domain and picks primaryType", async () => {
     const request: SessionRequest = vi.fn(async () => "0xtyped");
-    const signer = new WallitifySigner("0x1111111111111111111111111111111111111111", request, null);
+    const signer = new WallitifySigner(
+      "0x1111111111111111111111111111111111111111",
+      request,
+      null,
+    );
     await signer.signTypedData(
       { name: "D" },
       { EIP712Domain: [], Mail: [{ name: "body", type: "string" }] },

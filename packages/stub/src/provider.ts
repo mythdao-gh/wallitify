@@ -36,16 +36,20 @@ export class InjectedProvider {
   readonly isWallitify = true as const;
 
   private readonly port: MessagePort;
-  private readonly pending = new Map<string, {
-    resolve: (v: unknown) => void;
-    reject: (e: unknown) => void;
-  }>();
+  private readonly pending = new Map<
+    string,
+    {
+      resolve: (v: unknown) => void;
+      reject: (e: unknown) => void;
+    }
+  >();
   private readonly listeners = new Map<string, Set<Listener>>();
   private destroyed = false;
 
   constructor(port: MessagePort) {
     this.port = port;
-    this.port.onmessage = (event: MessageEvent) => this.handleMessage(event.data);
+    this.port.onmessage = (event: MessageEvent) =>
+      this.handleMessage(event.data);
     this.port.start();
   }
 
@@ -84,7 +88,8 @@ export class InjectedProvider {
   /** Test/destroy hook. */
   destroy(): void {
     this.destroyed = true;
-    for (const [, p] of this.pending) p.reject(new Error("Provider disconnected"));
+    for (const [, p] of this.pending)
+      p.reject(new Error("Provider disconnected"));
     this.pending.clear();
     this.port.close();
   }
@@ -142,7 +147,9 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 function stringArray(v: unknown): readonly string[] {
-  return Array.isArray(v) ? v.filter((a): a is string => typeof a === "string") : [];
+  return Array.isArray(v)
+    ? v.filter((a): a is string => typeof a === "string")
+    : [];
 }
 
 function asString(v: unknown): string | null {
@@ -150,11 +157,15 @@ function asString(v: unknown): string | null {
 }
 
 function asChainInfo(v: unknown): { chainId: string } | null {
-  return isRecord(v) && typeof v["chainId"] === "string" ? { chainId: v["chainId"] } : null;
+  return isRecord(v) && typeof v["chainId"] === "string"
+    ? { chainId: v["chainId"] }
+    : null;
 }
 
 function asCodedError(v: unknown): { code: number; message: string } | null {
-  return isRecord(v) && typeof v["code"] === "number" && typeof v["message"] === "string"
+  return isRecord(v) &&
+    typeof v["code"] === "number" &&
+    typeof v["message"] === "string"
     ? { code: v["code"], message: v["message"] }
     : null;
 }
@@ -177,7 +188,10 @@ const PAYLOAD_PARSERS: Record<string, (v: unknown) => ProviderEventPayload> = {
  */
 function eventPayload(evt: DappEvent): ProviderEventPayload {
   const parser = PAYLOAD_PARSERS[evt.type];
-  if (parser) return parser(evt[evt.type === "message" ? "message" : payloadKey(evt.type)]);
+  if (parser)
+    return parser(
+      evt[evt.type === "message" ? "message" : payloadKey(evt.type)],
+    );
   return isRecord(evt) ? evt : null;
 }
 

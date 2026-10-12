@@ -29,14 +29,19 @@ export const TransactionLikeSchema = z.object({
   chainId: z.number().int().positive().optional(),
   type: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
   accessList: z
-    .array(z.object({ address: AddressSchema, storageKeys: z.array(HexDataSchema) }))
+    .array(
+      z.object({ address: AddressSchema, storageKeys: z.array(HexDataSchema) }),
+    )
     .optional(),
 });
 export type TransactionLike = z.infer<typeof TransactionLikeSchema>;
 
 export const TypedDataSchema = z.object({
   domain: z.record(z.string(), z.unknown()),
-  types: z.record(z.string(), z.array(z.object({ name: z.string(), type: z.string() }))),
+  types: z.record(
+    z.string(),
+    z.array(z.object({ name: z.string(), type: z.string() })),
+  ),
   primaryType: z.string(),
   message: z.record(z.string(), z.unknown()),
 });
@@ -84,7 +89,11 @@ export const WalletResponseSchema = z.object({
   id: z.string(),
   result: z.unknown().optional(),
   error: z
-    .object({ code: z.number(), message: z.string(), data: z.unknown().optional() })
+    .object({
+      code: z.number(),
+      message: z.string(),
+      data: z.unknown().optional(),
+    })
     .optional(),
 });
 export type WalletResponse = z.infer<typeof WalletResponseSchema>;
@@ -95,14 +104,31 @@ export const WalletManifestSchema = z.object({
   icon: z.string().max(2048).optional(),
   /** Wallet-advertised URL; informational only, origin is observed by the stub. */
   url: z.string().max(2048).optional(),
+  /**
+   * Optional capability flags (protocol v1, backward-compatible). The
+   * extension uses these for UI badges — never for enforcement.
+   */
+  capabilities: z
+    .object({
+      /** Accounts are ERC-4337 smart accounts (may be counterfactual). */
+      smartAccounts: z.boolean().optional(),
+    })
+    .optional(),
 });
 export type WalletManifest = z.infer<typeof WalletManifestSchema>;
 
 /** Events the extension pushes TO a wallet over its reverse port. */
 export const WalletEventSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("permissionRevoked"), dappOrigin: z.string(), accounts: z.array(AddressSchema) }),
+  z.object({
+    type: z.literal("permissionRevoked"),
+    dappOrigin: z.string(),
+    accounts: z.array(AddressSchema),
+  }),
   z.object({ type: z.literal("disconnect") }),
-  z.object({ type: z.literal("chainChanged"), chainId: z.number().int().positive() }),
+  z.object({
+    type: z.literal("chainChanged"),
+    chainId: z.number().int().positive(),
+  }),
 ]);
 export type WalletEvent = z.infer<typeof WalletEventSchema>;
 

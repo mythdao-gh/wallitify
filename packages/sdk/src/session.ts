@@ -31,7 +31,11 @@ export interface Session {
  * inbound request against the protocol schema before invoking the handler,
  * and serializes results/errors back as WalletResponses.
  */
-export function serveSession(port: MessagePort, handler: WalletHandler, opts: SessionOptions = {}): Session {
+export function serveSession(
+  port: MessagePort,
+  handler: WalletHandler,
+  opts: SessionOptions = {},
+): Session {
   port.onmessage = (event: MessageEvent) => {
     void dispatch(port, handler, event.data).catch((err: unknown) => {
       console.error("[wallitify-sdk] dispatch error", err);
@@ -60,7 +64,11 @@ export function serveSession(port: MessagePort, handler: WalletHandler, opts: Se
   };
 }
 
-async function dispatch(port: MessagePort, handler: WalletHandler, data: unknown): Promise<void> {
+async function dispatch(
+  port: MessagePort,
+  handler: WalletHandler,
+  data: unknown,
+): Promise<void> {
   const parsed = WalletRequestSchema.safeParse(data);
   if (!parsed.success) {
     // Not a wallet request (could be a control message); ignore silently.
@@ -75,9 +83,18 @@ async function dispatch(port: MessagePort, handler: WalletHandler, data: unknown
     if (err instanceof ProtocolError) {
       response = { id: req.id, error: err.toJSON() };
     } else if (err instanceof Error) {
-      response = { id: req.id, error: { code: ErrorCodes.InternalError, message: err.message } };
+      response = {
+        id: req.id,
+        error: { code: ErrorCodes.InternalError, message: err.message },
+      };
     } else {
-      response = { id: req.id, error: { code: ErrorCodes.InternalError, message: "Unknown wallet error" } };
+      response = {
+        id: req.id,
+        error: {
+          code: ErrorCodes.InternalError,
+          message: "Unknown wallet error",
+        },
+      };
     }
   }
   port.postMessage(response);

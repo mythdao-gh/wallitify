@@ -16,7 +16,12 @@ export interface ApprovalAccountOption {
 }
 
 export interface ApprovalRequest {
-  kind: "connect" | "signMessage" | "signTypedData" | "sendTransaction" | "switchChain";
+  kind:
+    | "connect"
+    | "signMessage"
+    | "signTypedData"
+    | "sendTransaction"
+    | "switchChain";
   dappOrigin: string;
   /** Present for account-bound prompts. */
   walletOrigin?: string;
@@ -28,6 +33,8 @@ export interface ApprovalRequest {
   payload?: unknown;
   /** switchChain prompts: requested chain. */
   chainId?: number;
+  /** True when the signing wallet declared smartAccounts capability. */
+  smartAccount?: boolean;
 }
 
 export type ApprovalDecision =
@@ -49,7 +56,11 @@ export function createApprovalManager(
 ): ApprovalManager {
   const pendingMap = new Map<
     string,
-    { req: ApprovalRequest; resolve: (d: ApprovalDecision) => void; timer: ReturnType<typeof setTimeout> }
+    {
+      req: ApprovalRequest;
+      resolve: (d: ApprovalDecision) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
   >();
   let seq = 0;
 

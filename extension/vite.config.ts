@@ -7,7 +7,9 @@ import manifest from "./manifest.config.js";
 // m3-svelte's styles.css exports use the `style` condition which Vite does
 // not match on bare specifiers; alias to the real files instead.
 const m3etc = (name: string): string =>
-  fileURLToPath(new URL(`./node_modules/m3-svelte/package/etc/${name}`, import.meta.url));
+  fileURLToPath(
+    new URL(`./node_modules/m3-svelte/package/etc/${name}`, import.meta.url),
+  );
 
 export default defineConfig({
   plugins: [svelte(), crx({ manifest })],
@@ -23,7 +25,9 @@ export default defineConfig({
       // The approval window is opened programmatically (chrome.windows.create),
       // not via the manifest, so it must be an explicit build input.
       input: {
-        approval: fileURLToPath(new URL("./src/ui/approval/approval.html", import.meta.url)),
+        approval: fileURLToPath(
+          new URL("./src/ui/approval/approval.html", import.meta.url),
+        ),
       },
       output: {
         manualChunks: undefined,

@@ -28,6 +28,7 @@ struct PackedUserOperation {
 ```
 
 Notes that matter for us:
+
 - `initCode` empty ⇒ account must already be deployed; otherwise the first op
   deploys it (counterfactual sender via the factory).
 - **EIP-7702 hook (v0.8):** `initCode = 0x7702 || optionalPayload` and
@@ -37,11 +38,11 @@ Notes that matter for us:
 
 ### 1.2 EntryPoint versions & canonical addresses
 
-| Version | Address | Notes |
-|---|---|---|
-| v0.6 | `0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789` | legacy unpacked `UserOperation`; skip |
-| v0.7 | `0x0000000071727De22E5E9d8BAf0edAc6f37da032` | first packed version |
-| v0.8 | `0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108` | current; EIP-7702 initCode hook; broad chain coverage via deterministic deployer |
+| Version | Address                                      | Notes                                                                            |
+| ------- | -------------------------------------------- | -------------------------------------------------------------------------------- |
+| v0.6    | `0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789` | legacy unpacked `UserOperation`; skip                                            |
+| v0.7    | `0x0000000071727De22E5E9d8BAf0edAc6f37da032` | first packed version                                                             |
+| v0.8    | `0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108` | current; EIP-7702 initCode hook; broad chain coverage via deterministic deployer |
 
 **Decision: target v0.8 only.** One struct, one hash domain, one address;
 bundlers that lag can be added later behind the same interface. (v0.9 is
@@ -49,20 +50,20 @@ rumored; we design so `entryPoint` is config, not a constant.)
 
 ### 1.3 Bundler JSON-RPC (EIP-7769)
 
-| Method | Use |
-|---|---|
-| `eth_sendUserOperation(userOp, entryPoint)` | submit; returns `userOpHash` |
+| Method                                             | Use                                                                                              |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `eth_sendUserOperation(userOp, entryPoint)`        | submit; returns `userOpHash`                                                                     |
 | `eth_estimateUserOperationGas(userOp, entryPoint)` | fills `preVerificationGas`, `verificationGasLimit`, `callGasLimit`, (paymaster gas when stubbed) |
-| `eth_getUserOperationByHash(hash)` | poll after send |
-| `eth_getUserOperationReceipt(hash)` | final receipt incl. on-chain tx hash |
-| `eth_supportedEntryPoints()` | sanity-check a bundler at config time |
+| `eth_getUserOperationByHash(hash)`                 | poll after send                                                                                  |
+| `eth_getUserOperationReceipt(hash)`                | final receipt incl. on-chain tx hash                                                             |
+| `eth_supportedEntryPoints()`                       | sanity-check a bundler at config time                                                            |
 
 ### 1.4 Paymaster JSON-RPC (ERC-7677)
 
-| Method | Use |
-|---|---|
+| Method                                                          | Use                            |
+| --------------------------------------------------------------- | ------------------------------ |
 | `pm_getPaymasterStubData(userOp, entryPoint, chainId, context)` | stub values for gas estimation |
-| `pm_getPaymasterData(userOp, entryPoint, chainId, context)` | real values for the signed op |
+| `pm_getPaymasterData(userOp, entryPoint, chainId, context)`     | real values for the signed op  |
 
 Optional per wallet config; when absent the account pays its own gas
 (`paymasterAndData` empty).
@@ -98,7 +99,7 @@ Wallitify's wallet boundary is the **`WalletHandler`**:
 type WalletHandler = (req: WalletRequest) => Promise<unknown>;
 ```
 
-A *translation layer* is a function `outer(inner) => handler` — it wraps an
+A _translation layer_ is a function `outer(inner) => handler` — it wraps an
 inner handler and answers requests by transforming calls. This makes layers
 compose:
 
@@ -117,14 +118,14 @@ into the package and becomes reusable.
 
 ### 3.1 Rename map
 
-| Old | New | Published? |
-|---|---|---|
-| `@wallitify/protocol` | `@gkgo/wallet-protocol` | yes |
-| `@wallitify/stub` | `@gkgo/wallet-stub` | yes |
-| `@wallitify/sdk` | `@gkgo/wallet-sdk` | yes |
-| — | **`@gkgo/wallet-adapters`** (new) | yes |
-| `@wallitify/extension` | `@gkgo/extension` | no (`private: true`; an app, not a library) |
-| `@wallitify/example-*` | `@gkgo/example-*` | no |
+| Old                    | New                               | Published?                                  |
+| ---------------------- | --------------------------------- | ------------------------------------------- |
+| `@wallitify/protocol`  | `@gkgo/wallet-protocol`           | yes                                         |
+| `@wallitify/stub`      | `@gkgo/wallet-stub`               | yes                                         |
+| `@wallitify/sdk`       | `@gkgo/wallet-sdk`                | yes                                         |
+| —                      | **`@gkgo/wallet-adapters`** (new) | yes                                         |
+| `@wallitify/extension` | `@gkgo/extension`                 | no (`private: true`; an app, not a library) |
+| `@wallitify/example-*` | `@gkgo/example-*`                 | no                                          |
 
 Why the `wallet-` prefix inside `@gkgo`: the scope is shared across projects,
 so package names stay self-describing.
@@ -161,13 +162,13 @@ interface SmartWalletOptions {
 
 The adapter handles:
 
-| `WalletRequest` | Translation |
-|---|---|
-| `getAccounts` | `[account.address]` |
-| `sendTransaction` | build op → `pm_getPaymasterStubData`? → `eth_estimateUserOperationGas` → owner signs `userOpHash` → `pm_getPaymasterData`? → `eth_sendUserOperation` → poll `eth_getUserOperationReceipt` → return on-chain tx hash |
-| `signMessage` / `signTypedData` | owner signature returned verbatim (ERC-1271 semantics documented) |
-| `switchChain` | accepted iff `chainId === opts.chainId`, else 4901 |
-| `custom: eth_sendUserOperation` | passthrough for advanced dapps |
+| `WalletRequest`                 | Translation                                                                                                                                                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getAccounts`                   | `[account.address]`                                                                                                                                                                                                 |
+| `sendTransaction`               | build op → `pm_getPaymasterStubData`? → `eth_estimateUserOperationGas` → owner signs `userOpHash` → `pm_getPaymasterData`? → `eth_sendUserOperation` → poll `eth_getUserOperationReceipt` → return on-chain tx hash |
+| `signMessage` / `signTypedData` | owner signature returned verbatim (ERC-1271 semantics documented)                                                                                                                                                   |
+| `switchChain`                   | accepted iff `chainId === opts.chainId`, else 4901                                                                                                                                                                  |
+| `custom: eth_sendUserOperation` | passthrough for advanced dapps                                                                                                                                                                                      |
 
 Packing helpers (`packUserOp`, `getUserOpHash`, EIP-712 domain encoding) are
 exported pure functions — they are the reusable "data structures" surface and
@@ -193,6 +194,7 @@ existing `sendTransaction`/`signMessage`/`signTypedData` kinds. Two additions:
 ## 5. Phases
 
 ### Phase A — Scope migration (mechanical, no behavior change)
+
 - Rename all `packages/*` to `@gkgo/*`; update every import, README, and doc.
 - Add `publishConfig.access = "public"` to the four libraries; keep examples/
   extension private.
@@ -200,12 +202,14 @@ existing `sendTransaction`/`signMessage`/`signTypedData` kinds. Two additions:
   `@wallitify` strings outside changelogs/history.
 
 ### Phase B — `@gkgo/wallet-adapters`: signer adapter extraction
+
 - Move the handler logic from `sdk/src/ethers.ts` into
   `signerAdapter`; sdk re-exports it for compatibility (deprecated path).
 - Acceptance: existing sdk tests pass against the new package; demo wallet
   switches to `signerAdapter` with no behavior change.
 
 ### Phase C — UserOp core (pure, heavily tested)
+
 - `packUserOp` / `unpackAccountGasLimits` / `unpackGasFees` /
   `getUserOpHash` (v0.8 EIP-712) with vectors cross-checked against
   eth-infinitism test data.
@@ -215,6 +219,7 @@ existing `sendTransaction`/`signMessage`/`signTypedData` kinds. Two additions:
   implementation's known value.
 
 ### Phase D — `smartWalletAdapter`
+
 - The full translation table above, incl. counterfactual initCode on first
   send and receipt polling with timeout.
 - Reference account preset: **Safe-style minimal 7579 `execute`** encoding +
@@ -226,6 +231,7 @@ existing `sendTransaction`/`signMessage`/`signTypedData` kinds. Two additions:
   receipt).
 
 ### Phase E — Extension & UI integration
+
 - Options: per-chain bundler/paymaster config UI (m3-svelte).
 - Approval window: smart-account badge + "deploys on first use" notice from
   the manifest capability.

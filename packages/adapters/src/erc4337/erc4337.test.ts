@@ -113,7 +113,11 @@ describe("toUserOperationJson", () => {
 });
 
 describe("getUserOpHash (cross-checked against viem)", () => {
-  function viemHash(op: UserOperation, entryPoint: string, chainId: number): string {
+  function viemHash(
+    op: UserOperation,
+    entryPoint: string,
+    chainId: number,
+  ): string {
     // viem's unpacked-user-operation → hash reference implementation. NOTE:
     // viem v0.8 takes UNPACKED factory/paymaster fields, not initCode /
     // paymasterAndData blobs.
@@ -132,7 +136,10 @@ describe("getUserOpHash (cross-checked against viem)", () => {
         maxPriorityFeePerGas: op.maxPriorityFeePerGas,
         signature: op.signature as `0x${string}`,
         ...(op.factory
-          ? { factory: op.factory as `0x${string}`, factoryData: op.factoryData as `0x${string}` }
+          ? {
+              factory: op.factory as `0x${string}`,
+              factoryData: op.factoryData as `0x${string}`,
+            }
           : {}),
         ...(op.paymaster
           ? {
@@ -155,7 +162,9 @@ describe("getUserOpHash (cross-checked against viem)", () => {
 
   it("matches viem with factory initCode", () => {
     const op = testOp({ factory: FACTORY, factoryData: "0x600160015560" });
-    expect(getUserOpHash(op, ENTRYPOINT_V08, 1n)).toBe(viemHash(op, ENTRYPOINT_V08, 1));
+    expect(getUserOpHash(op, ENTRYPOINT_V08, 1n)).toBe(
+      viemHash(op, ENTRYPOINT_V08, 1),
+    );
   });
 
   it("matches viem with paymaster fields", () => {
@@ -165,29 +174,38 @@ describe("getUserOpHash (cross-checked against viem)", () => {
       paymasterPostOpGasLimit: 400_000n,
       paymasterData: "0xaabbcc",
     });
-    expect(getUserOpHash(op, ENTRYPOINT_V08, 1n)).toBe(viemHash(op, ENTRYPOINT_V08, 1));
+    expect(getUserOpHash(op, ENTRYPOINT_V08, 1n)).toBe(
+      viemHash(op, ENTRYPOINT_V08, 1),
+    );
   });
 
   it("matches viem on a different chain", () => {
     const op = testOp({ nonce: 7n });
-    expect(getUserOpHash(op, ENTRYPOINT_V08, 137n)).toBe(viemHash(op, ENTRYPOINT_V08, 137));
+    expect(getUserOpHash(op, ENTRYPOINT_V08, 137n)).toBe(
+      viemHash(op, ENTRYPOINT_V08, 137),
+    );
   });
 
   it("hash changes with signature excluded but chain included", () => {
     const op = testOp();
-    expect(getUserOpHash(op, ENTRYPOINT_V08, 1n)).not.toBe(getUserOpHash(op, ENTRYPOINT_V08, 2n));
-    expect(getUserOpHash(testOp({ signature: "0x00" }), ENTRYPOINT_V08, 1n)).toBe(
-      getUserOpHash(testOp({ signature: "0xff" }), ENTRYPOINT_V08, 1n),
+    expect(getUserOpHash(op, ENTRYPOINT_V08, 1n)).not.toBe(
+      getUserOpHash(op, ENTRYPOINT_V08, 2n),
     );
+    expect(
+      getUserOpHash(testOp({ signature: "0x00" }), ENTRYPOINT_V08, 1n),
+    ).toBe(getUserOpHash(testOp({ signature: "0xff" }), ENTRYPOINT_V08, 1n));
   });
 
   it("an owner signature over ours verifies with ethers recover", async () => {
     // ECDSA sanity: the hash must be signable/recoverable as a 32-byte digest.
-    const key = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
+    const key =
+      "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
     const w = new Wallet(key);
     const op = testOp({ signature: "0x" });
     const hash = getUserOpHash(op, ENTRYPOINT_V08, 1n);
-    const sig = await w.signMessage(new Uint8Array(Buffer.from(hash.slice(2), "hex")));
+    const sig = await w.signMessage(
+      new Uint8Array(Buffer.from(hash.slice(2), "hex")),
+    );
     void sig; // just proving the digest is well-formed and signable
     expect(hash).toMatch(/^0x[0-9a-f]{64}$/);
   });
@@ -197,7 +215,10 @@ describe("BundlerClient", () => {
   it("sends and estimates with correct method names and params", async () => {
     const calls: Array<{ method: string; params: unknown[] }> = [];
     const fetchImpl = vi.fn(async (_url: unknown, init?: { body?: string }) => {
-      const body = JSON.parse(init?.body ?? "{}") as { method: string; params: unknown[] };
+      const body = JSON.parse(init?.body ?? "{}") as {
+        method: string;
+        params: unknown[];
+      };
       calls.push(body);
       if (body.method === "eth_estimateUserOperationGas") {
         return new Response(
@@ -212,7 +233,9 @@ describe("BundlerClient", () => {
           }),
         );
       }
-      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0xophash" }));
+      return new Response(
+        JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0xophash" }),
+      );
     });
 
     const client = createBundlerClient({
@@ -230,22 +253,29 @@ describe("BundlerClient", () => {
     expect(hash).toBe("0xophash");
 
     expect(calls[0]!.method).toBe("eth_estimateUserOperationGas");
-    expect((calls[0]!.params[1] as string)).toBe(ENTRYPOINT_V08);
+    expect(calls[0]!.params[1] as string).toBe(ENTRYPOINT_V08);
     expect(calls[1]!.method).toBe("eth_sendUserOperation");
   });
 
   it("surfaces JSON-RPC errors with code", async () => {
-    const fetchImpl = vi.fn(async () =>
-      new Response(
-        JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "bad op" } }),
-      ),
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            error: { code: -32602, message: "bad op" },
+          }),
+        ),
     );
     const client = createBundlerClient({
       url: "https://bundler.example",
       entryPoint: ENTRYPOINT_V08,
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
-    await expect(client.sendUserOperation(testOp())).rejects.toMatchObject({ code: -32602 });
+    await expect(client.sendUserOperation(testOp())).rejects.toMatchObject({
+      code: -32602,
+    });
   });
 });
 
@@ -253,7 +283,10 @@ describe("PaymasterClient", () => {
   it("calls ERC-7677 methods with entryPoint, chainId, context", async () => {
     const calls: Array<{ method: string; params: unknown[] }> = [];
     const fetchImpl = vi.fn(async (_url: unknown, init?: { body?: string }) => {
-      const body = JSON.parse(init?.body ?? "{}") as { method: string; params: unknown[] };
+      const body = JSON.parse(init?.body ?? "{}") as {
+        method: string;
+        params: unknown[];
+      };
       calls.push(body);
       return new Response(
         JSON.stringify({

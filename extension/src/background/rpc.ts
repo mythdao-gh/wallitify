@@ -50,10 +50,16 @@ export function createRpcClient(opts: RpcClientOptions): RpcClient {
         lastError = err;
       }
     }
-    throw lastError instanceof Error ? lastError : new Error("All RPC endpoints failed");
+    throw lastError instanceof Error
+      ? lastError
+      : new Error("All RPC endpoints failed");
   }
 
-  async function callOnce<T>(url: string, method: string, params: unknown[]): Promise<T> {
+  async function callOnce<T>(
+    url: string,
+    method: string,
+    params: unknown[],
+  ): Promise<T> {
     rpcId += 1;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
@@ -69,7 +75,12 @@ export function createRpcClient(opts: RpcClientOptions): RpcClient {
         result?: unknown;
         error?: { code: number; message: string; data?: unknown };
       };
-      if (body.error) throw new RpcError(body.error.code, body.error.message, body.error.data);
+      if (body.error)
+        throw new RpcError(
+          body.error.code,
+          body.error.message,
+          body.error.data,
+        );
       return body.result as T;
     } finally {
       clearTimeout(timer);

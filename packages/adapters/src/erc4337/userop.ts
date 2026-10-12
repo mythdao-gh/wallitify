@@ -17,7 +17,8 @@ import {
 } from "ethers";
 
 /** Canonical EntryPoint v0.8 address (deterministic deployment, all chains). */
-export const ENTRYPOINT_V08 = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108" as const;
+export const ENTRYPOINT_V08 =
+  "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108" as const;
 
 /** EIP-7702 initCode magic prefix (EntryPoint v0.8). */
 export const EIP7702_INITCODE_PREFIX = "0x7702" as const;
@@ -70,14 +71,19 @@ export function packUint128Pair(high: bigint, low: bigint): string {
   return zeroPadValue(toBeHex(packed), 32);
 }
 
-export function unpackUint128Pair(packed: BytesLike): { high: bigint; low: bigint } {
+export function unpackUint128Pair(packed: BytesLike): {
+  high: bigint;
+  low: bigint;
+} {
   const hex = concat([getBytes(packed)]);
   const n = BigInt(hex);
   return { high: n >> 128n, low: n & ((1n << 128n) - 1n) };
 }
 
 /** initCode = factory(20) || factoryData, or "0x" when no factory. */
-export function packInitCode(op: Pick<UserOperation, "factory" | "factoryData">): string {
+export function packInitCode(
+  op: Pick<UserOperation, "factory" | "factoryData">,
+): string {
   if (!op.factory) return "0x";
   return concat([op.factory, op.factoryData]);
 }
@@ -86,7 +92,10 @@ export function packInitCode(op: Pick<UserOperation, "factory" | "factoryData">)
 export function packPaymasterAndData(
   op: Pick<
     UserOperation,
-    "paymaster" | "paymasterVerificationGasLimit" | "paymasterPostOpGasLimit" | "paymasterData"
+    | "paymaster"
+    | "paymasterVerificationGasLimit"
+    | "paymasterPostOpGasLimit"
+    | "paymasterData"
   >,
 ): string {
   if (!op.paymaster) return "0x";
@@ -132,14 +141,29 @@ export function packUserOp(op: UserOperation): PackedUserOperationHex {
 const PACKED_USER_OP_TYPE =
   "PackedUserOperation(address sender,uint256 nonce,bytes initCode,bytes callData,bytes32 accountGasLimits,uint256 preVerificationGas,bytes32 gasFees,bytes paymasterAndData)";
 
-const PACKED_USER_OP_TYPEHASH = keccak256(Buffer.from(PACKED_USER_OP_TYPE, "utf8"));
+const PACKED_USER_OP_TYPEHASH = keccak256(
+  Buffer.from(PACKED_USER_OP_TYPE, "utf8"),
+);
 
 const EIP712_DOMAIN_TYPE =
   "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)";
 
-function encodePackedUserOp(op: PackedUserOperationHex, coder: AbiCoder): string {
+function encodePackedUserOp(
+  op: PackedUserOperationHex,
+  coder: AbiCoder,
+): string {
   return coder.encode(
-    ["bytes32", "address", "uint256", "bytes32", "bytes32", "bytes32", "uint256", "bytes32", "bytes32"],
+    [
+      "bytes32",
+      "address",
+      "uint256",
+      "bytes32",
+      "bytes32",
+      "bytes32",
+      "uint256",
+      "bytes32",
+      "bytes32",
+    ],
     [
       PACKED_USER_OP_TYPEHASH,
       op.sender,
@@ -158,7 +182,11 @@ function encodePackedUserOp(op: PackedUserOperationHex, coder: AbiCoder): string
  * userOpHash per EntryPoint v0.8: an EIP-712 signature over the packed op
  * with domain { name: "ERC4337", version: "1", chainId, verifyingContract: entryPoint }.
  */
-export function getUserOpHash(op: UserOperation, entryPoint: string, chainId: bigint): string {
+export function getUserOpHash(
+  op: UserOperation,
+  entryPoint: string,
+  chainId: bigint,
+): string {
   const coder = AbiCoder.defaultAbiCoder();
   const packed = packUserOp(op);
 
@@ -183,7 +211,9 @@ export function getUserOpHash(op: UserOperation, entryPoint: string, chainId: bi
 /**
  * Convenience: build an op from parts with EMPTY_USER_OP defaults.
  */
-export function userOp(partial: Partial<UserOperation> & { sender: string }): UserOperation {
+export function userOp(
+  partial: Partial<UserOperation> & { sender: string },
+): UserOperation {
   return { ...EMPTY_USER_OP, ...partial };
 }
 

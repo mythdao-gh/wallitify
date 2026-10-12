@@ -2,13 +2,13 @@
 
 ## Trust boundaries
 
-| Layer | Trust | Responsibility |
-|---|---|---|
-| In-page stub | **Untrusted host** — runs in the dapp's MAIN world | Conduit only: exposes `window.wallitify`/`window.ethereum`, transfers `MessagePort`s. Holds no accounts, no permissions, no secrets. |
-| Content script | Semi-trusted (ISOLATED world) | Dumb relay pump page port ↔ background `chrome.runtime.Port`. No permission logic. |
-| Background service worker | **Trusted** | The ONLY place permissions are enforced: registry, grants, approvals, RPC, routing. |
-| Wallet pages | Trusted for their own accounts, untrusted toward dapps | Hold keys; answer `WalletRequest`s; origin is observed by the extension, never self-declared. |
-| Extension UI (popup/options/approval) | Trusted | Only extension-context surfaces; render origins, collect decisions. |
+| Layer                                 | Trust                                                  | Responsibility                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| In-page stub                          | **Untrusted host** — runs in the dapp's MAIN world     | Conduit only: exposes `window.wallitify`/`window.ethereum`, transfers `MessagePort`s. Holds no accounts, no permissions, no secrets. |
+| Content script                        | Semi-trusted (ISOLATED world)                          | Dumb relay pump page port ↔ background `chrome.runtime.Port`. No permission logic.                                                   |
+| Background service worker             | **Trusted**                                            | The ONLY place permissions are enforced: registry, grants, approvals, RPC, routing.                                                  |
+| Wallet pages                          | Trusted for their own accounts, untrusted toward dapps | Hold keys; answer `WalletRequest`s; origin is observed by the extension, never self-declared.                                        |
+| Extension UI (popup/options/approval) | Trusted                                                | Only extension-context surfaces; render origins, collect decisions.                                                                  |
 
 ## Invariants
 

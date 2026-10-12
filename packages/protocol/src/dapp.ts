@@ -19,14 +19,21 @@ export const DappResponseSchema = z.object({
   id: z.string(),
   result: z.unknown().optional(),
   error: z
-    .object({ code: z.number(), message: z.string(), data: z.unknown().optional() })
+    .object({
+      code: z.number(),
+      message: z.string(),
+      data: z.unknown().optional(),
+    })
     .optional(),
 });
 export type DappResponse = z.infer<typeof DappResponseSchema>;
 
 /** Events pushed from background → dapp provider. */
 export const DappEventSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("accountsChanged"), accounts: z.array(AddressSchema) }),
+  z.object({
+    type: z.literal("accountsChanged"),
+    accounts: z.array(AddressSchema),
+  }),
   z.object({ type: z.literal("chainChanged"), chainId: z.string() }),
   z.object({
     type: z.literal("connect"),
