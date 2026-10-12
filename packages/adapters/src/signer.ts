@@ -6,6 +6,7 @@
 import {
   JsonRpcProvider,
   Transaction,
+  type BytesLike,
   type Provider,
   type TransactionRequest,
   type TypedDataDomain,
@@ -29,7 +30,15 @@ export interface SignerAccount {
   ): Promise<string>;
   /** Optional; required for sendTransaction support. */
   signTransaction?(tx: TransactionRequest): Promise<string>;
+  /**
+   * Optional; required when this signer owns a smart account — signs a raw
+   * 32-byte digest (e.g. a ERC-4337 userOpHash) with NO Ethereum prefix.
+   */
+  signDigest?(digest: string): Promise<string>;
 }
+
+/** Custom-method name for raw digest signing via the inner handler. */
+export const SIGN_DIGEST_METHOD = "eth_signDigest";
 
 export interface SignerAdapterOptions {
   accounts: SignerAccount[];
@@ -45,6 +54,7 @@ export interface SignerAdapterOptions {
  */
 export interface EthersWalletLike {
   readonly address: string;
+  readonly signingKey: { sign(digest: BytesLike): { serialized: string } };
   signMessage(message: string | Uint8Array): Promise<string>;
   signTypedData(
     domain: TypedDataDomain,
@@ -61,6 +71,7 @@ export function fromEthersWallet(wallet: EthersWalletLike): SignerAccount {
     signMessage: (m) => wallet.signMessage(m),
     signTypedData: (d, t, v) => wallet.signTypedData(d, t, v),
     signTransaction: (tx) => wallet.signTransaction(tx),
+    signDigest: (digest) => Promise.resolve(wallet.signingKey.sign(digest).serialized),
   };
 }
 
@@ -111,6 +122,17 @@ export function signerAdapter(opts: SignerAdapterOptions): (req: WalletRequest) 
         throw new ProtocolError(ErrorCodes.ChainDisconnected, `unsupported chain: ${req.chainId}`);
 
       case "custom":
+        if (req.method === SIGN_DIGEST_METHOD) {
+          const [address, digest] = (req.params as [string, string] | undefined) ?? [];
+          if (typeof address !== "string" || typeof digest !== "string") {
+            throw new ProtocolError(ErrorCodes.InvalidParams, `${SIGN_DIGEST_METHOD}: [address, digest]`);
+          }
+          const acct = findAccount(accounts, address);
+          if (!acct.signDigest) {
+            throw new ProtocolError(ErrorCodes.UnsupportedMethod, "account cannot sign raw digests");
+          }
+          return acct.signDigest(digest);
+        }
         throw new ProtocolError(ErrorCodes.UnsupportedMethod, `unsupported method: ${req.method}`);
     }
   };
