@@ -5,6 +5,7 @@ import { signerAdapter, fromEthersWallet } from "../signer.js";
 import { smartWalletAdapter } from "./smart-wallet.js";
 import {
   cellAdapter,
+  EXECUTE_7821_SELECTOR,
   encode7821BatchCall,
   predictCellAddress,
   predictWalletAddress,
@@ -121,9 +122,9 @@ function makeCellAdapter(captured: Captured, opts?: { deployed?: boolean }) {
 }
 
 describe("encode7821BatchCall", () => {
-  it("uses the ERC-7821 default batch mode selector", () => {
+  it("uses the real execute(bytes32,bytes) selector", () => {
     const encoded = encode7821BatchCall(TARGET, 1n, "0xdead");
-    expect(encoded.slice(0, 10)).toBe(ERC7821_BATCH_MODE.slice(0, 10));
+    expect(encoded.slice(0, 10)).toBe(EXECUTE_7821_SELECTOR);
   });
 
   it("encodes the single call as a one-element Execution batch", () => {
@@ -160,7 +161,7 @@ describe("sphincWalletAdapter", () => {
       tx: { to: TARGET, value: "0x10", data: "0x" },
     });
     const op = captured.sent[0]!;
-    expect(op.callData.slice(0, 10)).toBe(ERC7821_BATCH_MODE.slice(0, 10));
+    expect(op.callData.slice(0, 10)).toBe(EXECUTE_7821_SELECTOR);
   });
 
   it("gas floors lift bundler estimates to SLH-DSA requirements", async () => {
@@ -216,7 +217,7 @@ describe("cellAdapter", () => {
     });
     expect(txHash).toBe("0xontxhash");
     const op = captured.sent[0]!;
-    expect(op.callData.slice(0, 10)).toBe(ERC7821_BATCH_MODE.slice(0, 10));
+    expect(op.callData.slice(0, 10)).toBe(EXECUTE_7821_SELECTOR);
     expect(op.signature.length).toBe(2 + 7856 * 2);
   });
 

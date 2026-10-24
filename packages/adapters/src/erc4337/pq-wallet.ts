@@ -18,14 +18,19 @@
  *   call (beacon `construct` / store `newCellProxy`) via the EntryPoint's
  *   initCode field.
  */
-import { AbiCoder, concat, keccak256, toUtf8Bytes, zeroPadValue } from "ethers";
+import { AbiCoder, concat, keccak256, toUtf8Bytes } from "ethers";
 import { smartWalletAdapter, type SmartWalletOptions } from "./smart-wallet.js";
 
 const coder = AbiCoder.defaultAbiCoder();
 
-/** ERC-7821 default batch mode: callType=batch(0x01), execType=default(0x00), selector 0. */
+/** ERC-7821 default batch mode: callType=batch(0x01), execType=default(0x00), unused selector 0. */
 export const ERC7821_BATCH_MODE =
   "0x0100000000000000000000000000000000000000000000000000000000000000";
+
+/** The real execute(bytes32 mode, bytes executionData) selector — the earlier
+ *  version used ERC7821_BATCH_MODE's own prefix here, which no ERC-7821
+ *  contract dispatches on. */
+export const EXECUTE_7821_SELECTOR = "0x" + keccak256(toUtf8Bytes("execute(bytes32,bytes)")).slice(2, 10);
 
 /** Encode one call as ERC-7821 batch execute(mode, executionData). */
 export function encode7821BatchCall(to: string, value: bigint, data: string): string {
@@ -33,7 +38,11 @@ export function encode7821BatchCall(to: string, value: bigint, data: string): st
     ["(address,uint256,bytes)[]"],
     [[[to, value, data]]],
   );
-  return ERC7821_BATCH_MODE.slice(0, 10) + executionData.slice(2);
+  // execute(bytes32 mode, bytes executionData) — both args, ABI-encoded.
+  return (
+    EXECUTE_7821_SELECTOR +
+    coder.encode(["bytes32", "bytes"], [ERC7821_BATCH_MODE, executionData]).slice(2)
+  );
 }
 
 /** SLH-DSA-SHA2-128s gas floors (slhdsa-solidity README benchmarks + signature calldata). */
@@ -153,8 +162,10 @@ export function predictCellAddress(
 }
 
 function create2Address(deployer: string, salt: string, initCode: string): string {
+  // CREATE2 preimage: 0xff ++ deployer(20 raw bytes) ++ salt(32) ++ keccak(initCode).
+  // Do NOT pad the deployer to 32 bytes — the preimage is bytes1++address++bytes32++bytes32.
   const digest = keccak256(
-    concat(["0xff", zeroPadValue(deployer.toLowerCase(), 32), salt, keccak256(initCode)]),
+    concat(["0xff", deployer.toLowerCase(), salt, keccak256(initCode)]),
   );
   return "0x" + digest.slice(-40);
 }

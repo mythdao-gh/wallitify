@@ -44,3 +44,13 @@ export {
   type SmartAccountSpec,
   type SmartWalletOptions,
 } from "./smart-wallet.js";
+export {
+  ERC7821_BATCH_MODE,
+  SLHDSA_128S_GAS_FLOORS,
+  cellAdapter,
+  encode7821BatchCall,
+  predictCellAddress,
+  predictWalletAddress,
+  sphincWalletAdapter,
+  type PqWalletAccountOptions,
+} from "./pq-wallet.js";
