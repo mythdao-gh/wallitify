@@ -52,6 +52,23 @@ export interface SmartWalletOptions {
   /** Chain-read provider (deployment check, nonce, fee data). */
   rpc: Provider;
   entryPoint?: string;
+  /**
+   * Owner signature format for the userOpHash. "rsv65" (default) requires the
+   * classic 65-byte rsv signature; "raw" accepts any hex signature — for
+   * accounts whose verification scheme takes an arbitrary-length signature
+   * over the digest (e.g. SLH-DSA smart accounts).
+   */
+  ownerSignatureFormat?: "rsv65" | "raw";
+  /**
+   * Floors applied AFTER bundler estimation: accounts with heavy on-chain
+   * verification (e.g. SLH-DSA's ~2.5M verify gas, 7.8KB signature calldata)
+   * must not let bundler estimates undercut what on-chain verification needs.
+   */
+  gasFloors?: {
+    verificationGasLimit?: bigint;
+    preVerificationGas?: bigint;
+    callGasLimit?: bigint;
+  };
   bundler?: { url: string; fetchImpl?: typeof fetch };
   paymaster?: {
     url: string;
@@ -73,6 +90,7 @@ async function signDigest(
   owner: OwnerHandler,
   ownerAddress: string,
   digest: string,
+  format: "rsv65" | "raw",
 ): Promise<string> {
   const result = await owner({
     id: "smart-owner-sign",
@@ -80,7 +98,13 @@ async function signDigest(
     method: SIGN_DIGEST_METHOD,
     params: [ownerAddress, digest],
   });
-  if (typeof result !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(result)) {
+  if (typeof result !== "string") {
+    throw new ProtocolError(
+      ErrorCodes.InternalError,
+      "owner did not return a valid digest signature",
+    );
+  }
+  if (format === "raw" ? !/^0x[0-9a-fA-F]+$/.test(result) : !/^0x[0-9a-fA-F]{130}$/.test(result)) {
     throw new ProtocolError(
       ErrorCodes.InternalError,
       "owner did not return a valid digest signature",
@@ -255,9 +279,28 @@ export function smartWalletAdapter(
       };
     }
 
+    // Gas floors: on-chain verification must not be underfunded by estimates.
+    if (opts.gasFloors) {
+      const floors = opts.gasFloors;
+      op = {
+        ...op,
+        ...(floors.verificationGasLimit !== undefined &&
+        op.verificationGasLimit < floors.verificationGasLimit
+          ? { verificationGasLimit: floors.verificationGasLimit }
+          : {}),
+        ...(floors.preVerificationGas !== undefined &&
+        op.preVerificationGas < floors.preVerificationGas
+          ? { preVerificationGas: floors.preVerificationGas }
+          : {}),
+        ...(floors.callGasLimit !== undefined && op.callGasLimit < floors.callGasLimit
+          ? { callGasLimit: floors.callGasLimit }
+          : {}),
+      };
+    }
+
     // Sign the userOpHash (covers entryPoint + chainId + all fields except signature).
     const hash = getUserOpHash(op, entryPoint, BigInt(opts.chainId));
-    const signature = await signDigest(opts.owner, owner, hash);
+    const signature = await signDigest(opts.owner, owner, hash, opts.ownerSignatureFormat ?? "rsv65");
     return { ...op, signature };
   }
 
