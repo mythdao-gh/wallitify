@@ -29,9 +29,6 @@ export default defineConfig({
           new URL("./src/ui/approval/approval.html", import.meta.url),
         ),
       },
-      output: {
-        manualChunks: undefined,
-      },
     },
   },
   server: {
