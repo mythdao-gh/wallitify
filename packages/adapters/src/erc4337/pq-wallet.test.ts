@@ -258,7 +258,7 @@ describe("counterfactual address prediction", () => {
 
 describe("mintSignature (T-8.8)", () => {
   it("mints a raw digest signature for the slh-dsa scheme", async () => {
-    const captured: Captured = { userOps: [], estimates: 0, receipts: 0 };
+    const captured: Captured = { sent: [], estimates: 0 };
     const adapter = makeSphincAdapter(captured);
     const digest = "0x" + "ab".repeat(32);
     const result = (await adapter({
@@ -273,7 +273,7 @@ describe("mintSignature (T-8.8)", () => {
   });
 
   it("rejects mismatched schemes for the account's format", async () => {
-    const captured: Captured = { userOps: [], estimates: 0, receipts: 0 };
+    const captured: Captured = { sent: [], estimates: 0 };
     const adapter = makeSphincAdapter(captured);
     await expect(
       adapter({
