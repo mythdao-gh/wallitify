@@ -46,3 +46,12 @@ access (balances, gas estimation, `eth_call`, …) and for the SDK's
 Smart accounts (ERC-4337) use a per-chain **bundler** (and optional
 **paymaster**) configured under Options → Smart wallet bundlers. Wallets
 declare `capabilities.smartAccounts: true` so approval prompts badge them.
+
+## Web toolchain (vendored)
+
+The extension's vite/svelte stack lives in `node_modules/.toolchain-v8/node_modules`
+(vite 8.3.5, @sveltejs/vite-plugin-svelte 7.3.1 + transitive deps, staged from the
+registry). The sibling panels (`sc`, `refuje`, `sphinc-wallet/web`,
+`autolift/web`, `deploy-kit`) symlink their vite and svelte-plugin entries into
+this one tree, so a single swap upgrades the whole workspace. All of
+`node_modules` is vendored by copy — a real `pnpm install` replaces it.
