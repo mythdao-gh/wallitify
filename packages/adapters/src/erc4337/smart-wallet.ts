@@ -364,6 +364,23 @@ export function smartWalletAdapter(
         });
       }
 
+      // T-8.8 wallitify signature API: minting a signature IS producing the
+      // owner signature over the digest (the smart account's verification
+      // scheme defines the signature format — scheme must match).
+      case "mintSignature": {
+        const owner = await ownerAddress();
+        const format = opts.ownerSignatureFormat ?? "rsv65";
+        const expected =
+          format === "raw" ? "slh-dsa-sha2-128s" : "ecdsa-secp256k1";
+        if (req.scheme !== expected) {
+          throw new ProtocolError(
+            ErrorCodes.InvalidParams,
+            `scheme ${req.scheme} unsupported by this account (needs ${expected})`,
+          );
+        }
+        return signDigest(opts.owner, owner, req.digest, format);
+      }
+
       case "switchChain":
         if (req.chainId === opts.chainId) return null;
         throw new ProtocolError(

@@ -6,6 +6,8 @@ import {
   WalletEventSchema,
   TransactionLikeSchema,
   AddressSchema,
+  PasskeyAssertionRequestSchema,
+  PasskeyAssertionResultSchema,
 } from "./wallet.js";
 import { DappRequestSchema, DappEventSchema } from "./dapp.js";
 import { ProtocolError, ErrorCodes } from "./errors.js";
@@ -54,6 +56,8 @@ describe("WalletRequestSchema", () => {
       },
       { id: "5", kind: "switchChain", chainId: 1 },
       { id: "6", kind: "custom", method: "wallet_watchAsset", params: {} },
+      { id: "7", kind: "mintSignature", address: ADDR, scheme: "slh-dsa-sha2-128s", digest: "0x" + "ab".repeat(32) },
+      { id: "8", kind: "mintSignature", address: ADDR, scheme: "passkey", digest: "0x" + "00".repeat(32) },
     ];
     for (const c of cases) expect(WalletRequestSchema.parse(c).id).toBe(c.id);
   });
@@ -109,6 +113,59 @@ describe("WalletManifestSchema", () => {
     expect(WalletManifestSchema.parse({ name: "Test Wallet" }).name).toBe(
       "Test Wallet",
     );
+  });
+});
+
+describe("passkeyAssertion schemas", () => {
+  it("accepts a valid get-mode request and result", () => {
+    const req = PasskeyAssertionRequestSchema.parse({
+      rpId: "example.com",
+      challenge: "0x" + "cd".repeat(32),
+      mode: "get",
+      allowCredentials: ["0x" + "01".repeat(16)],
+    });
+    expect(req.mode).toBe("get");
+    const res = PasskeyAssertionResultSchema.parse({
+      credentialId: "0x" + "01".repeat(16),
+      clientDataJSON: "0x" + "02".repeat(40),
+      authenticatorData: "0x" + "03".repeat(37),
+      signature: "0x" + "04".repeat(70),
+    });
+    expect(res.credentialId).toContain("0101");
+  });
+
+  it("accepts create-mode with user binding and public key output", () => {
+    PasskeyAssertionRequestSchema.parse({
+      rpId: "example.com",
+      challenge: "0x" + "cd".repeat(32),
+      mode: "create",
+      userBinding: "0x" + "ee".repeat(32),
+    });
+    PasskeyAssertionResultSchema.parse({
+      credentialId: "0x01",
+      clientDataJSON: "0x02",
+      authenticatorData: "0x03",
+      signature: "0x04",
+      publicKeyX: "0x" + "aa".repeat(32),
+      publicKeyY: "0x" + "bb".repeat(32),
+    });
+  });
+
+  it("rejects bad challenges and odd hex", () => {
+    expect(
+      PasskeyAssertionRequestSchema.safeParse({
+        rpId: "example.com",
+        challenge: "0x0",
+        mode: "get",
+      }).success,
+    ).toBe(false);
+    expect(
+      PasskeyAssertionRequestSchema.safeParse({
+        rpId: "example.com",
+        challenge: "0xzz" + "00".repeat(30),
+        mode: "get",
+      }).success,
+    ).toBe(false);
   });
 });
 

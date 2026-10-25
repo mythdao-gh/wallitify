@@ -255,3 +255,34 @@ describe("counterfactual address prediction", () => {
     expect(predicted).toMatch(/^0x[0-9a-fA-F]{40}$/);
   });
 });
+
+describe("mintSignature (T-8.8)", () => {
+  it("mints a raw digest signature for the slh-dsa scheme", async () => {
+    const captured: Captured = { userOps: [], estimates: 0, receipts: 0 };
+    const adapter = makeSphincAdapter(captured);
+    const digest = "0x" + "ab".repeat(32);
+    const result = (await adapter({
+      id: "m1",
+      kind: "mintSignature",
+      address: SMART,
+      scheme: "slh-dsa-sha2-128s",
+      digest,
+    })) as string;
+    expect(result.startsWith("0x")).toBe(true);
+    expect((result.length - 2) / 2).toBe(7856); // raw SLH-DSA-128s shape
+  });
+
+  it("rejects mismatched schemes for the account's format", async () => {
+    const captured: Captured = { userOps: [], estimates: 0, receipts: 0 };
+    const adapter = makeSphincAdapter(captured);
+    await expect(
+      adapter({
+        id: "m2",
+        kind: "mintSignature",
+        address: SMART,
+        scheme: "ecdsa-secp256k1",
+        digest: "0x" + "ab".repeat(32),
+      }),
+    ).rejects.toThrow(/unsupported by this account/);
+  });
+});

@@ -83,6 +83,8 @@
           {:else if req.kind === "signMessage"}Sign message
           {:else if req.kind === "signTypedData"}Sign typed data
           {:else if req.kind === "sendTransaction"}Send transaction
+          {:else if req.kind === "mintSignature"}Mint signature
+          {:else if req.kind === "passkeyAssertion"}Passkey ceremony
           {:else}Switch chain{/if}
         </h1>
 
@@ -129,6 +131,23 @@
         {#if req.kind === "switchChain"}
           <p class="origin-label">New chain</p>
           <p class="origin">Chain ID {req.chainId}</p>
+        {/if}
+
+        {#if req.kind === "mintSignature"}
+          <p class="origin-label">Signature scheme</p>
+          <p class="origin mono">{(req.payload as { scheme?: string })?.scheme}</p>
+          <p class="origin-label">Digest</p>
+          <p class="origin mono">{(req.payload as { digest?: string })?.digest}</p>
+        {/if}
+
+        {#if req.kind === "passkeyAssertion"}
+          {@const p = (req.payload ?? {}) as { rpId?: string; mode?: string; challenge?: string }}
+          <p class="origin-label">Relying party</p>
+          <p class="origin mono">{p.rpId}</p>
+          <p class="origin-label">Mode</p>
+          <p class="origin">{p.mode === "create" ? "Create a new passkey" : "Sign with an existing passkey"}</p>
+          <p class="origin-label">Challenge</p>
+          <p class="origin mono">{p.challenge}</p>
         {/if}
 
         {#if payloadText}

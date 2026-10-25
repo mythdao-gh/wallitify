@@ -25,6 +25,7 @@ import type { Aggregator, MergedAccount } from "./aggregator.js";
 import type { WallitifyConfig } from "./config.js";
 import type { ApprovalManager, ApprovalAccountOption } from "./approvals.js";
 import type { WalletRouter } from "./wallet-router.js";
+import { runPasskeyAssertion, type PasskeyCeremonyTransport } from "./passkey.js";
 
 export interface RouterDeps {
   registry: WalletRegistry;
@@ -40,6 +41,8 @@ export interface RouterDeps {
   dappOrigin(tabId: number, corr: string): string | null;
   /** walletId → tabId+corr channel it lives on. */
   walletChannel(walletId: string): { tabId: number; corr: string } | null;
+  /** Extension-core passkey ceremony transport (wallitify_passkeyAssertion). */
+  passkey: PasskeyCeremonyTransport;
 }
 
 /** Read-only methods answered from the global RPC URL. */
@@ -132,6 +135,19 @@ async function handle(
   if (method === "wallet_switchEthereumChain") {
     return handleSwitchChain(deps, tabId, corr, dappOrigin, params[0]);
   }
+  if (method === "wallitify_passkeyAssertion") {
+    // Extension-core capability (T-8.8): ceremony on the caller's tab.
+    const decision = await deps.approvals.request({
+      kind: "passkeyAssertion",
+      dappOrigin,
+      payload: params[0],
+    });
+    if (!decision.approved) throw ProtocolError.userRejected();
+    return runPasskeyAssertion(tabId, dappOrigin, params[0], deps.passkey);
+  }
+  if (method === "wallitify_mintSignature") {
+    return handleMintSignature(deps, dappOrigin, params);
+  }
   if (SIGN_METHODS.has(method)) {
     return handleSign(deps, dappOrigin, method, params);
   }
@@ -217,6 +233,77 @@ async function handleSwitchChain(
   void cfg; // config write goes through the options UI path; session-level switch:
   deps.emitToDapp(tabId, corr, { type: "chainChanged", chainId: chainIdHex });
   return null;
+}
+
+async function handleMintSignature(
+  deps: RouterDeps,
+  dappOrigin: string,
+  params: unknown[],
+): Promise<unknown> {
+  const arg = (params[0] ?? {}) as Record<string, unknown>;
+  const address = asString(arg.address);
+  const scheme = asString(arg.scheme);
+  const digest = asString(arg.digest);
+  if (
+    !address ||
+    !digest ||
+    (scheme !== "slh-dsa-sha2-128s" &&
+      scheme !== "ecdsa-secp256k1" &&
+      scheme !== "passkey")
+  )
+    throw new ProtocolError(
+      ErrorCodes.InvalidParams,
+      "wallitify_mintSignature: {address, scheme, digest}",
+    );
+
+  const channel = await resolveWalletChannel(deps, dappOrigin, address);
+  const wallet = deps.registry.get(channel.walletId);
+  if (!wallet)
+    throw new ProtocolError(
+      ErrorCodes.Disconnected,
+      "Owning wallet disconnected",
+    );
+
+  const granted =
+    (await deps.permissions.isGranted(
+      dappOrigin,
+      wallet.origin,
+      address,
+      "*",
+    )) ||
+    (await deps.permissions.isGranted(
+      dappOrigin,
+      wallet.origin,
+      address,
+      "wallitify_mintSignature",
+    ));
+  if (!granted) {
+    throw new ProtocolError(
+      ErrorCodes.Unauthorized,
+      `No grant for ${address} from ${dappOrigin}`,
+    );
+  }
+
+  const decision = await deps.approvals.request({
+    kind: "mintSignature",
+    dappOrigin,
+    walletOrigin: wallet.origin,
+    walletName: wallet.name,
+    account: address,
+    payload: { scheme, digest },
+    ...(wallet.capabilities?.smartAccounts !== undefined
+      ? { smartAccount: wallet.capabilities.smartAccounts }
+      : {}),
+  });
+  if (!decision.approved) throw ProtocolError.userRejected();
+
+  return deps.walletRouter.sendWalletRequest(channel.tabId, channel.corr, {
+    id: nextId(),
+    kind: "mintSignature",
+    address,
+    scheme,
+    digest,
+  });
 }
 
 async function handleSign(

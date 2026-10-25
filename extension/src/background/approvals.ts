@@ -21,7 +21,9 @@ export interface ApprovalRequest {
     | "signMessage"
     | "signTypedData"
     | "sendTransaction"
-    | "switchChain";
+    | "switchChain"
+    | "mintSignature"
+    | "passkeyAssertion";
   dappOrigin: string;
   /** Present for account-bound prompts. */
   walletOrigin?: string;

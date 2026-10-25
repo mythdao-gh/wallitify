@@ -29,6 +29,7 @@ import { createRpcClient } from "./rpc.js";
 import { createApprovalManager } from "./approvals.js";
 import { createWalletRouter } from "./wallet-router.js";
 import { routeDappRequest, type RouterDeps } from "./router.js";
+import type { PasskeyCeremonyTransport } from "./passkey.js";
 import { handleUiMessage, isUiMessage } from "./ui-messages.js";
 
 // ---------------------------------------------------------------------------
@@ -102,7 +103,32 @@ function emitToDapp(tabId: number, corr: string, event: DappEvent): void {
   tabs.get(tabId)?.port.postMessage({ kind: "dapp-event", corr, data: event });
 }
 
+const pendingCeremonies = new Map<
+  string,
+  {
+    resolve: (r: import("@gkgo/wallet-protocol").PasskeyAssertionResult) => void;
+    reject: (e: Error) => void;
+  }
+>();
+
+const passkeyTransport: PasskeyCeremonyTransport = {
+  runCeremony(tabId, req) {
+    const session = tabs.get(tabId);
+    if (!session) return Promise.reject(new Error("tab session gone"));
+    const id = `pk:${Date.now().toString(36)}:${pendingCeremonies.size}`;
+    return new Promise((resolve, reject) => {
+      pendingCeremonies.set(id, { resolve, reject });
+      session.port.postMessage({ kind: "passkey-ceremony", corr: id, data: req });
+      setTimeout(() => {
+        if (pendingCeremonies.delete(id))
+          reject(new Error("passkey ceremony timed out"));
+      }, 120_000);
+    });
+  },
+};
+
 const routerDeps: RouterDeps = {
+  passkey: passkeyTransport,
   registry,
   permissions,
   aggregator,
@@ -175,6 +201,19 @@ async function handleTabMessage(
   };
   if (typeof m.kind !== "string" || typeof m.corr !== "string") return;
   if (typeof m.pageOrigin === "string") session.pageOrigin = m.pageOrigin;
+
+  if (m.kind === "passkey-result") {
+    const pending = pendingCeremonies.get(m.corr);
+    if (!pending) return;
+    pendingCeremonies.delete(m.corr);
+    const data = m.data as
+      | { result?: import("@gkgo/wallet-protocol").PasskeyAssertionResult; error?: string }
+      | undefined;
+    if (data?.error) pending.reject(new Error(data.error));
+    else if (data?.result) pending.resolve(data.result);
+    else pending.reject(new Error("malformed passkey result"));
+    return;
+  }
 
   switch (m.kind) {
     case "register": {

@@ -18,6 +18,7 @@ import {
   type PortEnvelope,
 } from "./transport.js";
 import { InjectedProvider } from "./provider.js";
+import { installPasskeyCeremony } from "./passkey.js";
 
 export interface WalletRegistrationMeta {
   name: string;
@@ -171,6 +172,7 @@ onContentMessage((env) => {
 });
 
 install();
+installPasskeyCeremony();
 
 export { InjectedProvider } from "./provider.js";
 export * from "./transport.js";

@@ -15,6 +15,15 @@ export const MSG_DAPP_PORT = "dapp-port";
 export const MSG_REGISTER_ACK = "register-ack";
 export const MSG_WALLET_EVENT = "wallet-event";
 export const MSG_PROVIDER_READY = "provider-ready";
+export const MSG_PASSKEY_CEREMONY = "passkey-ceremony";
+export const MSG_PASSKEY_RESULT = "passkey-result";
+
+/** Stub → content script message (no port transfer). */
+export function postToContent(type: string, meta: unknown, data: unknown): void {
+  const envelope: PortEnvelope = { source: STUB_SOURCE, type, meta };
+  if (data !== undefined) envelope.data = data;
+  window.postMessage(envelope, window.location.origin);
+}
 
 export interface PortEnvelope {
   source: string;

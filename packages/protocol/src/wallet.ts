@@ -47,9 +47,25 @@ export const TypedDataSchema = z.object({
 });
 export type TypedData = z.infer<typeof TypedDataSchema>;
 
+/** Signature schemes supported by the mintSignature request kind. */
+export const SignatureSchemeSchema = z.enum([
+  "slh-dsa-sha2-128s",
+  "ecdsa-secp256k1",
+  "passkey",
+]);
+export type SignatureScheme = z.infer<typeof SignatureSchemeSchema>;
+
 /** Requests the extension sends TO a wallet. */
 export const WalletRequestSchema = z.discriminatedUnion("kind", [
   z.object({ id: z.string(), kind: z.literal("getAccounts") }),
+  z.object({
+    id: z.string(),
+    kind: z.literal("mintSignature"),
+    address: AddressSchema,
+    scheme: SignatureSchemeSchema,
+    /** The 32-byte digest to sign (hex, 0x-prefixed). */
+    digest: HexDataSchema,
+  }),
   z.object({
     id: z.string(),
     kind: z.literal("signMessage"),
@@ -81,6 +97,36 @@ export const WalletRequestSchema = z.discriminatedUnion("kind", [
     params: z.unknown().optional(),
   }),
 ]);
+
+/**
+ * passkeyAssertion requests ride the dapp-facing channel (wallitify_passkeyAssertion)
+ * and are answered by the extension CORE (the ceremony runs on the caller's tab,
+ * origin-validated) — they are not routed to wallets. The result shape wallets and
+ * builders consume (all hex-encoded, raw authenticator bytes for on-chain/guest use).
+ */
+export const PasskeyAssertionRequestSchema = z.object({
+  rpId: z.string().min(1),
+  /** 32-byte challenge, hex. */
+  challenge: HexDataSchema,
+  mode: z.enum(["get", "create"]),
+  /** create-mode: allowed credential ids (hex). */
+  allowCredentials: z.array(HexDataSchema).optional(),
+  /** create-mode: 32-byte user.id binding (hex). */
+  userBinding: HexDataSchema.optional(),
+});
+export type PasskeyAssertionRequest = z.infer<typeof PasskeyAssertionRequestSchema>;
+
+export const PasskeyAssertionResultSchema = z.object({
+  credentialId: HexDataSchema,
+  clientDataJSON: HexDataSchema,
+  authenticatorData: HexDataSchema,
+  signature: HexDataSchema,
+  userHandle: HexDataSchema.optional(),
+  /** create-mode: the new credential's P-256 point (hex, 32 bytes each). */
+  publicKeyX: HexDataSchema.optional(),
+  publicKeyY: HexDataSchema.optional(),
+});
+export type PasskeyAssertionResult = z.infer<typeof PasskeyAssertionResultSchema>;
 export type WalletRequest = z.infer<typeof WalletRequestSchema>;
 export type WalletRequestKind = WalletRequest["kind"];
 

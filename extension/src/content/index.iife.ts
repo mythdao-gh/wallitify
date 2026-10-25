@@ -76,6 +76,15 @@ function handleBgMessage(msg: unknown): void {
     });
     return;
   }
+  if (m.kind === "passkey-ceremony") {
+    postToPage({
+      source: CONTENT_SOURCE,
+      type: "passkey-ceremony",
+      meta: { id: m.corr },
+      data: m.data,
+    });
+    return;
+  }
 
   // Correlated port relays: wallet-request, dapp-response, dapp-event.
   if (typeof m.corr !== "string") return;
@@ -117,6 +126,19 @@ window.addEventListener("message", (event: MessageEvent) => {
   if (event.origin !== window.location.origin) return;
   const env = event.data as PortEnvelope | null;
   if (!env || typeof env !== "object" || env.source !== STUB_SOURCE) return;
+
+  // Passkey ceremony results come as plain window messages (no port).
+  if (env.type === "passkey-result") {
+    const meta = (env.meta ?? {}) as { id?: string };
+    if (typeof meta.id === "string") {
+      ensureBgPort().postMessage({
+        kind: "passkey-result",
+        corr: meta.id,
+        data: env.data,
+      });
+    }
+    return;
+  }
 
   const port = event.ports?.[0];
   if (!port) return;

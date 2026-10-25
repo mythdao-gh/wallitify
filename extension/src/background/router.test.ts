@@ -65,6 +65,7 @@ function makeHarness(opts?: { autoApprove?: boolean }): Harness {
 
   const events: Array<{ tabId: number; corr: string; event: unknown }> = [];
   const deps: RouterDeps = {
+    passkey: { runCeremony: async () => { throw new Error("no ceremony in unit tests"); } },
     registry,
     permissions,
     aggregator,
@@ -196,6 +197,7 @@ describe("routeDappRequest", () => {
       queueMicrotask(() => approvals.resolve(id, { approved: false }));
     });
     const deps: RouterDeps = {
+      passkey: { runCeremony: async () => { throw new Error("no ceremony in unit tests"); } },
       registry,
       permissions,
       aggregator,
