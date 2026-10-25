@@ -43,6 +43,8 @@ export interface RouterDeps {
   walletChannel(walletId: string): { tabId: number; corr: string } | null;
   /** Extension-core passkey ceremony transport (wallitify_passkeyAssertion). */
   passkey: PasskeyCeremonyTransport;
+  /** create-mode default passkey user binding (autolift pubkey, when configured). */
+  defaultPasskeyBinding?: () => string | null;
 }
 
 /** Read-only methods answered from the global RPC URL. */
@@ -143,7 +145,13 @@ async function handle(
       payload: params[0],
     });
     if (!decision.approved) throw ProtocolError.userRejected();
-    return runPasskeyAssertion(tabId, dappOrigin, params[0], deps.passkey);
+    return runPasskeyAssertion(
+      tabId,
+      dappOrigin,
+      params[0],
+      deps.passkey,
+      deps.defaultPasskeyBinding,
+    );
   }
   if (method === "wallitify_mintSignature") {
     return handleMintSignature(deps, dappOrigin, params);

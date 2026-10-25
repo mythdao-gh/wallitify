@@ -20,6 +20,9 @@ export default defineConfig({
     },
   },
   build: {
+    // MV3 service workers support native dynamic import; vite's modulepreload
+    // polyfill touches document (no document in a SW) and breaks them.
+    modulePreload: false,
     // MV3 service worker + content scripts must not be split.
     rollupOptions: {
       // The approval window is opened programmatically (chrome.windows.create),
@@ -28,6 +31,16 @@ export default defineConfig({
         approval: fileURLToPath(
           new URL("./src/ui/approval/approval.html", import.meta.url),
         ),
+      },
+      output: {
+        // Stable name for the lazily-imported wallet chunk: the service worker
+        // imports it via chrome.runtime.getURL with @vite-ignore (vite's
+        // __vitePreload wrapper touches window/document — absent in a SW).
+        entryFileNames: (chunkInfo: { name?: string }) =>
+          chunkInfo.name === "autoliftWallet"
+            ? "assets/autolift-wallet.js"
+            : "assets/[name]-[hash].js",
+        chunkFileNames: "assets/[name]-[hash].js",
       },
     },
   },

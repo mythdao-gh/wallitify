@@ -26,6 +26,8 @@ export interface UiDeps {
    * to the affected dapp's open channels.
    */
   notifyRevocation?: (dappOrigin: string) => void | Promise<void>;
+  /** Called after a config change that may enable/disable the built-in wallet. */
+  refreshAutoliftWallet?: () => void | Promise<void>;
 }
 
 export interface UiState {
@@ -97,6 +99,9 @@ function sanitizeConfigPatch(patch: unknown): Partial<WallitifyConfig> | null {
   ) {
     out.blockedWalletOrigins = p["blockedWalletOrigins"] as string[];
   }
+  if (typeof p["autoliftStore"] === "string" && /^(0x[0-9a-fA-F]{40})?$/.test(p["autoliftStore"])) {
+    out.autoliftStore = p["autoliftStore"];
+  }
   if (p["bundlers"] !== undefined) {
     const b = sanitizeBundlers(p["bundlers"]);
     if (b !== null) out.bundlers = b;
@@ -146,7 +151,9 @@ export async function handleUiMessage(
     case "setConfig": {
       const patch = sanitizeConfigPatch(msg.patch);
       if (!patch) return { ok: false, error: "invalid patch" };
-      return { ok: true, config: await deps.config.set(patch) };
+      const config = await deps.config.set(patch);
+      await deps.refreshAutoliftWallet?.();
+      return { ok: true, config };
     }
     case "getAudit":
       return { ok: true, audit: await deps.permissions.audit() };

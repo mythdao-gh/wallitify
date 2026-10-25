@@ -16,6 +16,7 @@ import { cellAdapter, predictCellAddress } from "@gkgo/wallet-adapters/erc4337";
 import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
 import { JsonRpcProvider, Wallet, keccak256, toUtf8Bytes } from "ethers";
 import { CELL_PROXY_CREATION_CODE } from "./autolift-artifacts.js";
+import { setAutoliftPubkey } from "./autolift-wallet-lite.js";
 
 const SEED_KEY = "autolift.slhdsa.seed";
 
@@ -66,6 +67,7 @@ export async function createAutoliftWallet(
   const seed = await getOrCreateSeed();
   const { publicKey } = slh_dsa_sha2_128s.keygen(seed);
   const pubkey = bytesToHex(publicKey);
+  setAutoliftPubkey(pubkey);
   const address = predictCellAddress(opts.storeAddress, pubkey, CELL_PROXY_CREATION_CODE);
   const provider = new JsonRpcProvider(opts.rpcUrl, opts.chainId);
 

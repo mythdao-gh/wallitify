@@ -11,6 +11,7 @@ import {
   keccak256,
   toBeHex,
   toQuantity,
+  toUtf8Bytes,
   zeroPadValue,
   type BigNumberish,
   type BytesLike,
@@ -142,7 +143,7 @@ const PACKED_USER_OP_TYPE =
   "PackedUserOperation(address sender,uint256 nonce,bytes initCode,bytes callData,bytes32 accountGasLimits,uint256 preVerificationGas,bytes32 gasFees,bytes paymasterAndData)";
 
 const PACKED_USER_OP_TYPEHASH = keccak256(
-  Buffer.from(PACKED_USER_OP_TYPE, "utf8"),
+  toUtf8Bytes(PACKED_USER_OP_TYPE),
 );
 
 const EIP712_DOMAIN_TYPE =
@@ -194,9 +195,9 @@ export function getUserOpHash(
     coder.encode(
       ["bytes32", "bytes32", "bytes32", "uint256", "address"],
       [
-        keccak256(Buffer.from(EIP712_DOMAIN_TYPE, "utf8")),
-        keccak256(Buffer.from("ERC4337", "utf8")),
-        keccak256(Buffer.from("1", "utf8")),
+        keccak256(toUtf8Bytes(EIP712_DOMAIN_TYPE)),
+        keccak256(toUtf8Bytes("ERC4337")),
+        keccak256(toUtf8Bytes("1")),
         chainId,
         entryPoint,
       ],

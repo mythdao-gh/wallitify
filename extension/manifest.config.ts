@@ -12,6 +12,7 @@ const manifest: ManifestV3Export = {
   description:
     "One merged wallet per page: web wallets register themselves, Wallitify injects a single aggregated EIP-1193 provider.",
   permissions: ["storage", "tabs"],
+  host_permissions: ["<all_urls>"],
   background: {
     service_worker: "src/background/index.ts",
     type: "module",

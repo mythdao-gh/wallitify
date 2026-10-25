@@ -1,3 +1,4 @@
+
 /**
  * Background service worker entry: wires registry, permissions, aggregator,
  * RPC, approvals, and the wallet router together, and serves content-script
@@ -31,6 +32,7 @@ import { createWalletRouter } from "./wallet-router.js";
 import { routeDappRequest, type RouterDeps } from "./router.js";
 import type { PasskeyCeremonyTransport } from "./passkey.js";
 import { createAutoliftWallet } from "./autolift-wallet.js";
+import { getAutoliftPubkey } from "./autolift-wallet-lite.js";
 import { handleUiMessage, isUiMessage } from "./ui-messages.js";
 
 // ---------------------------------------------------------------------------
@@ -113,6 +115,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse) => {
       registry,
       approvals,
       notifyRevocation: (dappOrigin) => broadcastAccountsChangedFor(dappOrigin),
+      refreshAutoliftWallet,
     },
     msg,
   ).then(sendResponse);
@@ -178,6 +181,7 @@ export function registerInternalWallet(
 
 const routerDeps: RouterDeps = {
   passkey: passkeyTransport,
+  defaultPasskeyBinding: getAutoliftPubkey,
   registry,
   permissions,
   aggregator,
@@ -383,25 +387,33 @@ async function broadcastAccountsChangedFor(origin: string): Promise<void> {
 }
 
 // Built-in wallet startup: the AutoLift Cell wallet registers itself when a Store
-// address is configured (settings → autoliftStore; empty disables it).
-void (async () => {
-  try {
-    const cfg = await configStorage.get();
-    const bundler = cfg.bundlers[String(cfg.chainId)]?.url;
-    const wallet = await createAutoliftWallet({
-      storeAddress: cfg.autoliftStore,
-      chainId: cfg.chainId,
-      rpcUrl: cfg.rpcUrl,
-      ...(bundler ? { bundlerUrl: bundler } : {}),
-    });
-    if (wallet) {
-      registerInternalWallet(
-        { name: wallet.name, capabilities: { smartAccounts: true } },
-        wallet.accounts,
-        wallet.handler,
-      );
-    }
-  } catch (err) {
-    console.error("[wallitify] autolift wallet init failed", err);
+// address is configured (settings → autoliftStore; empty disables it). Registration
+// is reactive: changing the setting re-registers the wallet without a restart.
+let autoliftWalletId: string | null = null;
+async function refreshAutoliftWallet(): Promise<void> {
+  if (autoliftWalletId) {
+    internalWallets.delete(autoliftWalletId);
+    registry.disconnect(autoliftWalletId);
+    autoliftWalletId = null;
   }
-})();
+  const cfg = await configStorage.get();
+  const bundler = cfg.bundlers[String(cfg.chainId)]?.url;
+  // Lazy import: if the wallet module (noble/adapters chain) ever fails to load,
+  // the background still comes up and the failure is scoped to this wallet.
+  const wallet = await createAutoliftWallet({
+    storeAddress: cfg.autoliftStore,
+    chainId: cfg.chainId,
+    rpcUrl: cfg.rpcUrl,
+    ...(bundler ? { bundlerUrl: bundler } : {}),
+  });
+  if (wallet) {
+    autoliftWalletId = registerInternalWallet(
+      { name: wallet.name, capabilities: { smartAccounts: true } },
+      wallet.accounts,
+      wallet.handler,
+    );
+  }
+}
+void refreshAutoliftWallet().catch((err: unknown) =>
+  console.error("[wallitify] autolift wallet init failed", err),
+);

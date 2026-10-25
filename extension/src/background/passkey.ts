@@ -66,8 +66,21 @@ export async function runPasskeyAssertion(
   dappOrigin: string,
   params: unknown,
   transport: PasskeyCeremonyTransport,
+  /** create-mode default user binding (the autolift wallet's SLH-DSA pubkey). */
+  defaultUserBinding?: () => string | null,
 ): Promise<PasskeyAssertionResult> {
-  const parsed = PasskeyAssertionRequestSchema.safeParse(params);
+  let raw = params;
+  if (
+    raw &&
+    typeof raw === "object" &&
+    (raw as { mode?: string }).mode === "create" &&
+    !(raw as { userBinding?: string }).userBinding &&
+    defaultUserBinding
+  ) {
+    const binding = defaultUserBinding();
+    if (binding) raw = { ...(raw as object), userBinding: binding };
+  }
+  const parsed = PasskeyAssertionRequestSchema.safeParse(raw);
   if (!parsed.success)
     throw new ProtocolError(
       ErrorCodes.InvalidParams,

@@ -37,6 +37,18 @@ function bytesToHex(bytes: Uint8Array): string {
   return out;
 }
 
+/** P-256 public key from an attestation: COSE EC2 (spec) or SPKI DER (Chrome's
+ * virtual authenticator returns SPKI). */
+function extractP256Point(pk: Uint8Array): { x: Uint8Array; y: Uint8Array } {
+  if (pk[0] === 0x30) {
+    // SPKI DER for P-256 ends with the 65-byte uncompressed point (0x04 ‖ x ‖ y).
+    const point = pk.slice(pk.length - 65);
+    if (point[0] !== 0x04) throw new Error("spki: expected uncompressed point");
+    return { x: point.slice(1, 33), y: point.slice(33, 65) };
+  }
+  return coseEc2Point(pk);
+}
+
 /** Minimal CBOR reader for the COSE EC2 public key attestation returns. */
 function coseEc2Point(cose: Uint8Array): { x: Uint8Array; y: Uint8Array } {
   let pos = 0;
@@ -103,7 +115,7 @@ async function run(req: CeremonyRequest): Promise<Record<string, string>> {
     const att = cred.response as AuthenticatorAttestationResponse;
     const pk = att.getPublicKey();
     if (!pk) throw new Error("authenticator returned no public key");
-    const { x, y } = coseEc2Point(new Uint8Array(pk));
+    const { x, y } = extractP256Point(new Uint8Array(pk));
     return {
       credentialId: bytesToHex(new Uint8Array(cred.rawId)),
       clientDataJSON: bytesToHex(new Uint8Array(att.clientDataJSON)),
