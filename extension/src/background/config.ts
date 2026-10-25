@@ -18,6 +18,8 @@ export interface WallitifyConfig {
    * chain id. Smart wallets use these as the write path; rpcUrl stays reads.
    */
   bundlers: Record<string, { url: string; paymasterUrl?: string }>;
+  /** AutoLift Store address — when set, the built-in Cell wallet registers. */
+  autoliftStore: string;
 }
 
 export const DEFAULT_CONFIG: WallitifyConfig = {
@@ -28,6 +30,7 @@ export const DEFAULT_CONFIG: WallitifyConfig = {
   blockedWalletOrigins: [],
   perDapp: {},
   bundlers: {},
+  autoliftStore: "",
 };
 
 export interface ConfigStorage {

@@ -228,9 +228,15 @@ importers:
 
   extension:
     dependencies:
+      '@gkgo/wallet-adapters':
+        specifier: workspace:*
+        version: link:../packages/adapters
       '@gkgo/wallet-protocol':
         specifier: workspace:*
         version: link:../packages/protocol
+      ethers:
+        specifier: ^6.17.0
+        version: 6.17.0
       m3-svelte:
         specifier: ^7.2.1
         version: 7.2.1(svelte@5.57.2)

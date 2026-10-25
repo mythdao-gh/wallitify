@@ -4,13 +4,15 @@
   "description": "Wallitify browser extension: registry, permissions, aggregator, Svelte UI.",
   "type": "module",
   "scripts": {
-    "build": "pnpm --filter @gkgo/wallet-stub build && mkdir -p public && cp ../packages/stub/dist/stub.js public/stub.js && vite build",
+    "build": "pnpm --filter @gkgo/wallet-stub build && mkdir -p public && cp ../packages/stub/dist/stub.js public/stub.js && node scripts/sync-autolift-artifacts.mjs && vite build",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "typecheck": "tsc -p tsconfig.json --noEmit && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
+    "@gkgo/wallet-adapters": "workspace:*",
     "@gkgo/wallet-protocol": "workspace:*",
+    "ethers": "^6.17.0",
     "m3-svelte": "^7.2.1"
   },
   "devDependencies": {

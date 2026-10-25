@@ -30,6 +30,7 @@ import { createApprovalManager } from "./approvals.js";
 import { createWalletRouter } from "./wallet-router.js";
 import { routeDappRequest, type RouterDeps } from "./router.js";
 import type { PasskeyCeremonyTransport } from "./passkey.js";
+import { createAutoliftWallet } from "./autolift-wallet.js";
 import { handleUiMessage, isUiMessage } from "./ui-messages.js";
 
 // ---------------------------------------------------------------------------
@@ -63,6 +64,25 @@ const tabs = new Map<number, TabSession>();
 
 const walletRouter = createWalletRouter({
   sendToWallet(tabId, corr, req) {
+    if (tabId === INTERNAL_TAB) {
+      const handler = internalWallets.get(corr);
+      if (!handler) return;
+      void Promise.resolve()
+        .then(() => handler(req))
+        .then((result) =>
+          walletRouter.resolveWalletResponse(tabId, corr, { id: req.id, result }),
+        )
+        .catch((err: unknown) =>
+          walletRouter.resolveWalletResponse(tabId, corr, {
+            id: req.id,
+            error:
+              err instanceof Error
+                ? { code: -32603, message: err.message }
+                : { code: -32603, message: String(err) },
+          }),
+        );
+      return;
+    }
     tabs
       .get(tabId)
       ?.port.postMessage({ kind: "wallet-request", corr, data: req });
@@ -127,6 +147,35 @@ const passkeyTransport: PasskeyCeremonyTransport = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// Internal (built-in) wallets (T-8.9): extension pages cannot host the stub
+// (it defines window.ethereum), so built-in wallets register in-process. The
+// router reaches them through a sentinel tab id; responses feed the wallet
+// router's normal resolution path.
+// ---------------------------------------------------------------------------
+const INTERNAL_TAB = -1;
+const internalWallets = new Map<
+  string,
+  (req: WalletRequest) => Promise<unknown>
+>();
+
+export function registerInternalWallet(
+  manifest: { name: string; capabilities?: { smartAccounts?: boolean } },
+  accounts: string[],
+  handler: (req: WalletRequest) => Promise<unknown>,
+): string {
+  const id = `internal:${internalWallets.size}`;
+  const wallet = registry.register({
+    id,
+    origin: "wallitify://internal",
+    name: manifest.name,
+    ...(manifest.capabilities ? { capabilities: manifest.capabilities } : {}),
+  });
+  registry.setAccounts(wallet.id, accounts);
+  internalWallets.set(wallet.id, handler);
+  return wallet.id;
+}
+
 const routerDeps: RouterDeps = {
   passkey: passkeyTransport,
   registry,
@@ -150,6 +199,7 @@ const routerDeps: RouterDeps = {
         if (id === walletId) return { tabId, corr };
       }
     }
+    if (internalWallets.has(walletId)) return { tabId: INTERNAL_TAB, corr: walletId };
     return null;
   },
 };
@@ -331,3 +381,27 @@ async function broadcastAccountsChangedFor(origin: string): Promise<void> {
     }
   }
 }
+
+// Built-in wallet startup: the AutoLift Cell wallet registers itself when a Store
+// address is configured (settings → autoliftStore; empty disables it).
+void (async () => {
+  try {
+    const cfg = await configStorage.get();
+    const bundler = cfg.bundlers[String(cfg.chainId)]?.url;
+    const wallet = await createAutoliftWallet({
+      storeAddress: cfg.autoliftStore,
+      chainId: cfg.chainId,
+      rpcUrl: cfg.rpcUrl,
+      ...(bundler ? { bundlerUrl: bundler } : {}),
+    });
+    if (wallet) {
+      registerInternalWallet(
+        { name: wallet.name, capabilities: { smartAccounts: true } },
+        wallet.accounts,
+        wallet.handler,
+      );
+    }
+  } catch (err) {
+    console.error("[wallitify] autolift wallet init failed", err);
+  }
+})();
