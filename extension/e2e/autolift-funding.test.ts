@@ -34,6 +34,7 @@ const EXTENSION_PATH = path.resolve(__dirname, "../dist");
 const AUTOLIFT_ROOT = path.resolve(__dirname, "../../../autolift");
 
 const RPC_PORT = 8546;
+const ZERO32 = "0x" + "00".repeat(32);
 const RPC_URL = `http://127.0.0.1:${RPC_PORT}`;
 const BUNDLER_PORT = 8547;
 const BUNDLER_URL = `http://127.0.0.1:${BUNDLER_PORT}`;
@@ -59,7 +60,9 @@ const STORE_IFACE = new Interface([
   "function setFundingCaps(uint128 a, uint128 b, uint128 c)",
   "function requestFunds(address cell, bytes fundsData)",
   "function proposeExterns(bytes externs, address coinOwner)",
-  "function applyActionsZK(bytes actions, address coinOwner, bytes proof)",
+  "function applyActionsZK(bytes32 policyId, bytes journal, address coinOwner, bytes proof, bool steel)",
+  "function setApplyCore(address core)",
+  "function setSteelConfigId(bytes32 configId)",
   "function sweepExpired(bytes32 id)",
   "function fundingCore() view returns (address)",
 ]);
@@ -334,6 +337,16 @@ test.beforeAll(async () => {
   );
   await sendTx(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("setConfig", [verifierAddr, "0x" + "00".repeat(31) + "01", oov3Addr]));
   await sendTx(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("setFundingCore", [coreAddr]));
+  const applyCoreAddr = await deploy(artifact("out/ApplyCore.sol/ApplyCore.json"));
+  await sendTx(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("setApplyCore", [applyCoreAddr]));
+  // The Steel chain-config digest for anvil (chain 31337, Prague).
+  const cfgId = spawnSync(
+    "cargo",
+    ["run", "-q", "-p", "batch-proof-host", "--", "steel-config-id", "--chain-id", "31337", "--spec", "prague"],
+    { cwd: AUTOLIFT_ROOT, timeout: 120_000 },
+  );
+  expect(cfgId.status, cfgId.stderr?.toString()).toBe(0);
+  await sendTx(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("setSteelConfigId", [cfgId.stdout.toString().trim()]));
   await sendTx(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("setFundingCaps", [50000000000000000n, 200000000000000000n, 10000n]));
   await anvilRpc("anvil_setBalance", [storeAddr, "0xde0b6b3a7640000"]); // 1 ETH float
   await callFrom(FUNDER, coinAddr, COIN_IFACE.encodeFunctionData("mint", [storeAddr, 1_000_000n]));
@@ -550,10 +563,23 @@ async function fundingFlow(opts: FundingFlowOpts): Promise<{ cell: string; reque
     { cwd: AUTOLIFT_ROOT, timeout: 120_000 },
   );
   expect(encode.status, encode.stderr?.toString()).toBe(0);
-  const run = spawnSync("cargo", ["run", "-q", "-p", "batch-proof-host", "--", "run", inputBin], {
-    cwd: AUTOLIFT_ROOT,
-    timeout: 240_000,
-  });
+  // Steel declarations: the guest requires these to equal the view checks it commits.
+  const steelJson = path.join(dir, "steel.json");
+  writeFileSync(
+    steelJson,
+    JSON.stringify({
+      chainId: 31337,
+      spec: "prague",
+      store: storeAddr,
+      cells: [cell],
+      sigs: [{ addr: RA_ADDR, digest: raDigest, sig: credSigFixed, contract: false }],
+    }),
+  );
+  const run = spawnSync(
+    "cargo",
+    ["run", "-q", "-p", "batch-proof-host", "--", "run", inputBin, "--steel", steelJson, "--rpc", `http://127.0.0.1:${RPC_PORT}`],
+    { cwd: AUTOLIFT_ROOT, timeout: 240_000 },
+  );
   expect(run.status, run.stderr?.toString()).toBe(0);
   const journalLine = run.stdout.toString().split("\n").find((l) => l.startsWith("journal: "));
   expect(journalLine, run.stdout.toString()).toBeTruthy();
@@ -567,7 +593,9 @@ test("context funding: advance → ceremony → in-guest proof → ERC20 refund+
   const { cell, requestId, journal } = await fundingFlow({ nonce: 1n });
 
   // Apply: the guest's journal IS the actions stream.
-  const applyData = STORE_IFACE.encodeFunctionData("applyActionsZK", [journal, COIN_OWNER, "0x01"]);
+  // journal = actions ‖ 96-byte Steel commitment; steel=true skips the on-chain
+  // view checks (the guest verified them against the committed block).
+  const applyData = STORE_IFACE.encodeFunctionData("applyActionsZK", [ZERO32, journal, COIN_OWNER, "0x01", true]);
   await callFrom(COIN_OWNER, storeAddr, applyData);
 
   // Settlement: refund+reward paid in the coin from the Store's holdings.
@@ -591,7 +619,7 @@ test("dispute-false: the guard blocks the proof; the obligation sweeps", async (
     callFrom(
       COIN_OWNER,
       storeAddr,
-      STORE_IFACE.encodeFunctionData("applyActionsZK", [journal, COIN_OWNER, "0x01"]),
+      STORE_IFACE.encodeFunctionData("applyActionsZK", [ZERO32, journal, COIN_OWNER, "0x01", true]),
     ),
   ).rejects.toThrow(/reverted/);
   const cellCoins = await ethCall(coinAddr, COIN_IFACE.encodeFunctionData("balanceOf", [cell]));
