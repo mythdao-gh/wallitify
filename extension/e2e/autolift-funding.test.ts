@@ -34,7 +34,23 @@ const EXTENSION_PATH = path.resolve(__dirname, "../dist");
 const AUTOLIFT_ROOT = path.resolve(__dirname, "../../../autolift");
 
 const RPC_PORT = 8546;
-const ZERO32 = "0x" + "00".repeat(32);
+// Policy-in-data (plan §2.4 revision): the policy is a 50-byte document Merkle-proven
+/// to a root registered per policyId; the e2e uses a single-leaf tree (root = leaf).
+const POLICY_ID = ("0x" + "42".repeat(32)) as `0x${string}`;
+function policyDocBytes(): string {
+  // maxAdvance(16) | maxRefund(16) | maxReward(16) | minClaims u8 | requireKinds u8
+  const b = Buffer.alloc(50);
+  const put = (off: number, v: bigint) => {
+    let x = v;
+    for (let i = 15; i >= 0; i--) { b[off + i] = Number(x & 0xffn); x >>= 8n; }
+  };
+  put(0, 5_000_000_000_000_000n); // maxAdvance 0.005 ETH
+  put(16, 10_000n); // maxRefund
+  put(32, 10_000n); // maxReward
+  b[48] = 2; // minClaims: text + extern
+  b[49] = 0x09; // require kinds 0x01 (text) and 0x04 (extern)
+  return "0x" + b.toString("hex");
+}
 const RPC_URL = `http://127.0.0.1:${RPC_PORT}`;
 const BUNDLER_PORT = 8547;
 const BUNDLER_URL = `http://127.0.0.1:${BUNDLER_PORT}`;
@@ -62,6 +78,7 @@ const STORE_IFACE = new Interface([
   "function proposeExterns(bytes externs, address coinOwner)",
   "function applyActionsZK(bytes32 policyId, bytes journal, address coinOwner, bytes proof, bool steel)",
   "function setApplyCore(address core)",
+  "function registerPolicy(bytes32 policyId, bytes32 root)",
   "function setSteelConfigId(bytes32 configId)",
   "function sweepExpired(bytes32 id)",
   "function fundingCore() view returns (address)",
@@ -348,6 +365,10 @@ test.beforeAll(async () => {
   expect(cfgId.status, cfgId.stderr?.toString()).toBe(0);
   await sendTx(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("setSteelConfigId", [cfgId.stdout.toString().trim()]));
   await sendTx(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("setFundingCaps", [50000000000000000n, 200000000000000000n, 10000n]));
+  // Register the e2e policy: root = keccak256(policyId ‖ policyDoc) (single-leaf tree).
+  const { keccak256: keccak256_ } = await import("ethers");
+  const policyRoot = keccak256_(POLICY_ID + policyDocBytes().slice(2));
+  await sendTx(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("registerPolicy", [POLICY_ID, policyRoot]));
   await anvilRpc("anvil_setBalance", [storeAddr, "0xde0b6b3a7640000"]); // 1 ETH float
   await callFrom(FUNDER, coinAddr, COIN_IFACE.encodeFunctionData("mint", [storeAddr, 1_000_000n]));
   await callFrom(FUNDER, coinAddr, COIN_IFACE.encodeFunctionData("mint", [COIN_OWNER, 10_000n]));
@@ -432,7 +453,7 @@ async function fundingFlow(opts: FundingFlowOpts): Promise<{ cell: string; reque
     refund: 1000n,
     reward: 500n,
     expirySeconds: 600n,
-    policyId: ("0x" + "00".repeat(32)) as `0x${string}`,
+    policyId: POLICY_ID,
     nonce: opts.nonce,
   };
   const content = new TextEncoder().encode("order total: 42.00");
@@ -536,6 +557,13 @@ async function fundingFlow(opts: FundingFlowOpts): Promise<{ cell: string; reque
     inputJson,
     JSON.stringify([
       {
+        op: "policy",
+        policy_id: POLICY_ID,
+        data: policyDocBytes(),
+        proof: [],
+        index: 0,
+      },
+      {
         op: "respondV2",
         user: cell,
         funds_data: fundsData,
@@ -595,7 +623,7 @@ test("context funding: advance → ceremony → in-guest proof → ERC20 refund+
   // Apply: the guest's journal IS the actions stream.
   // journal = actions ‖ 96-byte Steel commitment; steel=true skips the on-chain
   // view checks (the guest verified them against the committed block).
-  const applyData = STORE_IFACE.encodeFunctionData("applyActionsZK", [ZERO32, journal, COIN_OWNER, "0x01", true]);
+  const applyData = STORE_IFACE.encodeFunctionData("applyActionsZK", [POLICY_ID, journal, COIN_OWNER, "0x01", true]);
   await callFrom(COIN_OWNER, storeAddr, applyData);
 
   // Settlement: refund+reward paid in the coin from the Store's holdings.
@@ -619,7 +647,7 @@ test("dispute-false: the guard blocks the proof; the obligation sweeps", async (
     callFrom(
       COIN_OWNER,
       storeAddr,
-      STORE_IFACE.encodeFunctionData("applyActionsZK", [ZERO32, journal, COIN_OWNER, "0x01", true]),
+      STORE_IFACE.encodeFunctionData("applyActionsZK", [POLICY_ID, journal, COIN_OWNER, "0x01", true]),
     ),
   ).rejects.toThrow(/reverted/);
   const cellCoins = await ethCall(coinAddr, COIN_IFACE.encodeFunctionData("balanceOf", [cell]));
