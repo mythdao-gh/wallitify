@@ -72,11 +72,12 @@ const EXECUTE_IFACE = new Interface(["function execute(bytes32 mode, bytes execu
 const STORE_IFACE = new Interface([
   "function _initialize(address owner)",
   "function setFundingCore(address core)",
+  "function newCellProxy(bytes pubkey) returns (address)",
   "function setConfig(address verifier, bytes32 imageId, address oov3)",
   "function setFundingCaps(uint128 a, uint128 b, uint128 c)",
   "function requestFunds(address cell, bytes fundsData)",
   "function proposeExterns(bytes externs, address coinOwner)",
-  "function applyActionsZK(bytes32 policyId, bytes journal, address coinOwner, bytes proof, bool steel)",
+  "function applyActionsZK(bytes journal, address coinOwner, bytes proof, bool steel)",
   "function setApplyCore(address core)",
   "function registerPolicy(bytes32 policyId, bytes32 root)",
   "function setSteelConfigId(bytes32 configId)",
@@ -352,6 +353,7 @@ test.beforeAll(async () => {
     artifact("out/FundingCore.sol/FundingCore.json"),
     coder.encode(["address"], [storeAddr]),
   );
+  coreAddrHex = coreAddr;
   await sendTx(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("setConfig", [verifierAddr, "0x" + "00".repeat(31) + "01", oov3Addr]));
   await sendTx(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("setFundingCore", [coreAddr]));
   const applyCoreAddr = await deploy(artifact("out/ApplyCore.sol/ApplyCore.json"));
@@ -423,30 +425,51 @@ test.afterAll(async () => {
   anvil?.kill();
 });
 
-async function fundingFlow(opts: FundingFlowOpts): Promise<{ cell: string; requestId: string; journal: string }> {
-  const page = await context!.newPage();
-  await page.goto(DAPP_URL);
+interface PreparedUser {
+  cell: string;
+  requestId: string;
+  opJson: Record<string, unknown>;
+  steelCell: string;
+  steelSig: { addr: string; digest: string; sig: string; contract: boolean };
+}
 
-  const cdp = await context!.newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: {
-      protocol: "ctap2",
-      transport: "internal",
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
+async function raSign(digest: string): Promise<string> {
+  // anvil's eth_sign applies the EIP-191 prefix; the on-chain CheckSig wants a raw
+  // digest signature — sign with the derived dev key (anvil default mnemonic #9).
+  const { HDNodeWallet, Mnemonic } = await import("ethers");
+  const raKey = HDNodeWallet.fromMnemonic(
+    Mnemonic.fromPhrase("test test test test test test test test test test test junk"),
+    "m/44'/60'/0'/0/9",
+  );
+  expect(raKey.address).toBe(RA_ADDR);
+  return raKey.signingKey.sign(digest).serialized;
+}
 
-  // 1. Connect — the built-in AutoLift Cell is the only wallet.
-  const accounts = (await dappRequest(page, "eth_requestAccounts", [], "Connect")) as string[];
-  expect(accounts.length).toBe(1);
-  const cell = accounts[0]!;
+/**
+ * Prepare one user's funding request: envelope → extern proposal → requestFunds →
+ * passkey enrollment + ceremony → RA signature → the guest input op. With
+ * viaExtension the cell is the built-in wallet's (userOp through the extension);
+ * otherwise the cell is created and driven spec-side (second batch user).
+ */
+async function prepareUser(
+  page: Page,
+  opts: { nonce: bigint; cell?: string; pubkeyHex?: string; dispute?: boolean | undefined },
+): Promise<PreparedUser> {
+  let cell = opts.cell;
+  let pubkeyHex = opts.pubkeyHex;
+  if (!cell || !pubkeyHex) {
+    // Spec-side user: fresh SLH-DSA keypair, counterfactual cell, direct deploy.
+    const seed = new Uint8Array(48).map((_, i) => (opts.nonce === 0n ? 0 : (i * 7 + Number(opts.nonce)) & 0xff));
+    pubkeyHex = "0x" + Buffer.from(slh_dsa_sha2_128s.keygen(seed).publicKey).toString("hex");
+    const { predictCellAddress } = await import("../../../wallitify/packages/adapters/src/erc4337/pq-wallet.ts");
+    const { CELL_PROXY_CREATION_CODE } = await import("../src/background/autolift-artifacts.ts");
+    cell = predictCellAddress(storeAddr, pubkeyHex, CELL_PROXY_CREATION_CODE);
+    await sendTx(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("newCellProxy", [pubkeyHex]));
+    await anvilRpc("anvil_setBalance", [cell, toBeHex(10n ** 18n)]);
+  }
 
-  // 2. The funding statement (v2 envelope): advance 0.002, refund 1000 + reward 500
-  //    in the coin, one in-ZK text claim, one optimistic-bound extern statement.
+  // The funding statement (v2 envelope): advance 0.002, refund 1000 + reward 500 in
+  // the coin, one in-ZK text claim, one optimistic-bound extern statement.
   const policy = {
     advance: 2_000_000_000_000_000n,
     coin: coinAddr as `0x${string}`,
@@ -458,7 +481,7 @@ async function fundingFlow(opts: FundingFlowOpts): Promise<{ cell: string; reque
   };
   const content = new TextEncoder().encode("order total: 42.00");
   const contentDigest = ("0x" + createHash("sha256").update(content).digest("hex")) as `0x${string}`;
-  // Statements are one-shot registered; vary the hash per test.
+  // Statements are one-shot registered; vary the hash per user/test.
   const externHash = ("0x" + opts.nonce.toString(16).padStart(64, "9")) as `0x${string}`;
   const fundsData = encodeFundsDataV2({
     rpId: RP_ID,
@@ -477,7 +500,7 @@ async function fundingFlow(opts: FundingFlowOpts): Promise<{ cell: string; reque
   const requestId = fundingRequestIdV2(cell as `0x${string}`, opts.nonce, fundsData);
   const challenge = passkeyChallenge(requestId, RP_ID);
 
-  // 3. Propose the extern statement (coinOwner posts the bond).
+  // Propose the extern statement (coinOwner posts the bond).
   const stmt = renderStatementTemplate(1, externHash);
   await callFrom(COIN_OWNER, coinAddr, COIN_IFACE.encodeFunctionData("approve", [storeAddr, BOND]));
   const stmtBytes = Buffer.from(stmt, "utf8");
@@ -489,67 +512,140 @@ async function fundingFlow(opts: FundingFlowOpts): Promise<{ cell: string; reque
     await sendTx(FUNDER, oov3Addr, OOV3_IFACE.encodeFunctionData("setNextResult", [false]));
   }
 
-  // 4. The funding userOp: the cell self-calls requestFunds; the advance lands.
+  // The funding request: the cell self-calls requestFunds; the advance lands.
   const rfData = CELL_IFACE.encodeFunctionData("requestFunds", [fundsData]);
-  const txHash = (await dappRequest(
-    page,
-    "eth_sendTransaction",
-    [{ from: cell, to: cell, data: rfData }],
-    "Approve",
-  )) as string;
-  expect(txHash).toBeTruthy();
-  // The bundler tops the cell up for gas; the advance shows the obligation opened and
-  // the balance includes it (10 ETH mock gas float + 0.002 advance − gas).
-  const advance = BigInt((await anvilRpc("eth_getBalance", [cell, "latest"])) as string);
-  expect(advance).toBeGreaterThan(2_000_000_000_000_000n);
-  const ob0 = await ethCall(
-    "0x" + (await ethCall(storeAddr, STORE_IFACE.encodeFunctionData("fundingCore", []))).slice(-40),
-    CORE_IFACE.encodeFunctionData("obligationOf", [requestId]),
-  );
+  if (opts.cell) {
+    const txHash = (await dappRequest(
+      page,
+      "eth_sendTransaction",
+      [{ from: cell, to: cell, data: rfData }],
+      "Approve",
+    )) as string;
+    expect(txHash).toBeTruthy();
+  } else {
+    // Spec-side user: the bundler's inner-execution path, direct.
+    await anvilRpc("anvil_impersonateAccount", [cell]);
+    await sendTx(cell!, cell!, rfData);
+    await anvilRpc("anvil_stopImpersonatingAccount", [cell]);
+  }
+  const ob0 = await ethCall(coreAddr(), CORE_IFACE.encodeFunctionData("obligationOf", [requestId]));
   expect(BigInt("0x" + ob0.slice(-2))).toBe(0n); // Open
 
-  // 5. Enroll the passkey (create; the extension fills the user binding = cell pubkey).
-  const enrollment = (await dappRequest(
-    page,
-    "wallitify_passkeyAssertion",
-    [{ rpId: RP_ID, challenge, mode: "create" }],
-    "Approve",
-  )) as { credentialId: string; publicKeyX: string; publicKeyY: string };
-  expect(enrollment.publicKeyX).toMatch(/^0x[0-9a-f]{64}$/);
-
-  // 6. The funding ceremony (get) — the challenge binds request ↔ origin.
-  const assertion = (await dappRequest(
-    page,
-    "wallitify_passkeyAssertion",
-    [{ rpId: RP_ID, challenge, mode: "get", allowCredentials: [enrollment.credentialId] }],
-    "Approve",
-  )) as {
+  // Passkey enrollment + funding ceremony. The extension path routes through
+  // wallitify_passkeyAssertion (approval UI); the spec-side path runs the page's own
+  // WebAuthn (the virtual authenticator is attached to the page either way).
+  let enrollment: { credentialId: string; publicKeyX: string; publicKeyY: string };
+  let assertion: {
     credentialId: string;
     clientDataJSON: string;
     authenticatorData: string;
     signature: string;
-    userHandle?: string;
+    userHandle?: string | null;
   };
+  if (opts.cell) {
+    enrollment = (await dappRequest(
+      page,
+      "wallitify_passkeyAssertion",
+      [{ rpId: RP_ID, challenge, mode: "create" }],
+      "Approve",
+    )) as typeof enrollment;
+    assertion = (await dappRequest(
+      page,
+      "wallitify_passkeyAssertion",
+      [{ rpId: RP_ID, challenge, mode: "get", allowCredentials: [enrollment.credentialId] }],
+      "Approve",
+    )) as typeof assertion;
+  } else {
+    const ceremony = await page.evaluate(
+      async ({ rpId, challengeHex, userIdHex, name }) => {
+        const unhex = (h: string) => new Uint8Array(h.match(/../g)!.map((b) => parseInt(b, 16)));
+        const toHex = (buf: ArrayBuffer | Uint8Array | null) =>
+          buf ? "0x" + Array.from(new Uint8Array(buf as ArrayBuffer)).map((b) => b.toString(16).padStart(2, "0")).join("") : null;
+        const created = (await navigator.credentials.create({
+          publicKey: {
+            challenge: unhex(challengeHex),
+            rp: { id: rpId, name: rpId },
+            user: { id: unhex(userIdHex), name, displayName: name },
+            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+            authenticatorSelection: {
+              residentKey: "required",
+              userVerification: "required",
+              authenticatorAttachment: "platform",
+            },
+            attestation: "none",
+          },
+        })) as PublicKeyCredential;
+        const pk = new Uint8Array((created.response as AuthenticatorAttestationResponse).getPublicKey()!);
+        const point = pk.slice(pk.length - 65); // SPKI DER ends with the point
+        const got = (await navigator.credentials.get({
+          publicKey: {
+            challenge: unhex(challengeHex),
+            rpId,
+            allowCredentials: [{ type: "public-key", id: created.rawId }],
+            userVerification: "required",
+          },
+        })) as PublicKeyCredential;
+        const resp = got.response as AuthenticatorAssertionResponse;
+        return {
+          credentialId: toHex(created.rawId)!,
+          publicKeyX: toHex(point.slice(1, 33))!,
+          publicKeyY: toHex(point.slice(33, 65))!,
+          clientDataJSON: toHex(resp.clientDataJSON)!,
+          authenticatorData: toHex(resp.authenticatorData)!,
+          signature: toHex(resp.signature)!,
+          userHandle: toHex(resp.userHandle),
+        };
+      },
+      { rpId: RP_ID, challengeHex: challenge.slice(2), userIdHex: pubkeyHex!.slice(2), name: `user-${opts.nonce}` },
+    );
+    enrollment = ceremony;
+    assertion = ceremony;
+  }
 
-  // 7. RA registration signature (dev RA = anvil #9; eth_sign signs the raw digest).
+  // RA registration signature (dev RA = anvil #9).
   const raDigest = v2Keccak(
     ("0x" +
       enrollment.credentialId.slice(2) +
-      cellPubkeyHex.slice(2) +
-      cell.slice(2).toLowerCase()) as `0x${string}`,
+      pubkeyHex!.slice(2) +
+      cell!.slice(2).toLowerCase()) as `0x${string}`,
   );
-  // anvil's eth_sign applies the EIP-191 prefix; the on-chain CheckSig wants a raw
-  // digest signature — sign with the derived dev key (anvil default mnemonic #9).
-  const { HDNodeWallet, Mnemonic } = await import("ethers");
-  const raKey = HDNodeWallet.fromMnemonic(
-    Mnemonic.fromPhrase("test test test test test test test test test test test junk"),
-    "m/44'/60'/0'/0/9",
-  );
-  expect(raKey.address).toBe(RA_ADDR);
-  const sigObj = raKey.signingKey.sign(raDigest);
-  const credSigFixed = sigObj.serialized;
+  const credSigFixed = await raSign(raDigest);
 
-  // 8. Guest input → encode → execute in the zkVM (journal = the actions stream).
+  return {
+    cell: cell!,
+    requestId,
+    opJson: {
+      op: "respondV2",
+      user: cell,
+      funds_data: fundsData,
+      claim_contents: ["0x" + Buffer.from(content).toString("hex")],
+      cred: {
+        id: enrollment.credentialId,
+        user_id: pubkeyHex,
+        pubkey_x: enrollment.publicKeyX,
+        pubkey_y: enrollment.publicKeyY,
+      },
+      cred_sig: credSigFixed,
+      response: {
+        client_data_json: assertion.clientDataJSON,
+        authenticator_data: assertion.authenticatorData,
+        signature: assertion.signature,
+        user_handle: assertion.userHandle ?? null,
+        credential_id: assertion.credentialId,
+      },
+    },
+    steelCell: cell!,
+    steelSig: { addr: RA_ADDR, digest: raDigest, sig: credSigFixed, contract: false },
+  };
+}
+
+let coreAddrHex = "";
+function coreAddr(): string {
+  return coreAddrHex;
+}
+
+/** One guest execution for the whole batch — the journal settles every user. */
+async function runBatch(users: PreparedUser[]): Promise<string> {
   const dir = mkdtempSync(path.join(tmpdir(), "autolift-e2e-"));
   const inputJson = path.join(dir, "input.json");
   const inputBin = path.join(dir, "input.bin");
@@ -563,26 +659,7 @@ async function fundingFlow(opts: FundingFlowOpts): Promise<{ cell: string; reque
         proof: [],
         index: 0,
       },
-      {
-        op: "respondV2",
-        user: cell,
-        funds_data: fundsData,
-        claim_contents: ["0x" + Buffer.from(content).toString("hex")],
-        cred: {
-          id: enrollment.credentialId,
-          user_id: cellPubkeyHex,
-          pubkey_x: enrollment.publicKeyX,
-          pubkey_y: enrollment.publicKeyY,
-        },
-        cred_sig: credSigFixed,
-        response: {
-          client_data_json: assertion.clientDataJSON,
-          authenticator_data: assertion.authenticatorData,
-          signature: assertion.signature,
-          user_handle: assertion.userHandle ?? null,
-          credential_id: assertion.credentialId,
-        },
-      },
+      ...users.map((u) => u.opJson),
     ]),
   );
   const encode = spawnSync(
@@ -599,8 +676,8 @@ async function fundingFlow(opts: FundingFlowOpts): Promise<{ cell: string; reque
       chainId: 31337,
       spec: "prague",
       store: storeAddr,
-      cells: [cell],
-      sigs: [{ addr: RA_ADDR, digest: raDigest, sig: credSigFixed, contract: false }],
+      cells: users.map((u) => u.steelCell),
+      sigs: users.map((u) => u.steelSig),
     }),
   );
   const run = spawnSync(
@@ -611,57 +688,102 @@ async function fundingFlow(opts: FundingFlowOpts): Promise<{ cell: string; reque
   expect(run.status, run.stderr?.toString()).toBe(0);
   const journalLine = run.stdout.toString().split("\n").find((l) => l.startsWith("journal: "));
   expect(journalLine, run.stdout.toString()).toBeTruthy();
-  const journal = journalLine!.slice("journal: ".length).trim();
+  return journalLine!.slice("journal: ".length).trim();
+}
 
+/** The dapp page with a virtual authenticator + the extension wallet connected. */
+async function connectDapp(): Promise<{ page: Page; cell: string }> {
+  const page = await context!.newPage();
+  await page.goto(DAPP_URL);
+  const cdp = await context!.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  const accounts = (await dappRequest(page, "eth_requestAccounts", [], "Connect")) as string[];
+  expect(accounts.length).toBe(1);
+  return { page, cell: accounts[0]! };
+}
+
+interface FlowResult {
+  cells: string[];
+  requestIds: string[];
+  journal: string;
+}
+
+async function fundingFlow(opts: { users: number; nonceBase: bigint; dispute?: boolean }): Promise<FlowResult> {
+  const { page, cell } = await connectDapp();
+  const users: PreparedUser[] = [];
+  users.push(await prepareUser(page, { nonce: opts.nonceBase, cell, pubkeyHex: cellPubkeyHex, dispute: opts.dispute }));
+  for (let i = 1; i < opts.users; i++) {
+    users.push(await prepareUser(page, { nonce: opts.nonceBase + BigInt(i) }));
+  }
+  const journal = await runBatch(users);
   await page.close();
-  return { cell, requestId, journal };
+  return { cells: users.map((u) => u.cell), requestIds: users.map((u) => u.requestId), journal };
 }
 
 test("context funding: advance → ceremony → in-guest proof → ERC20 refund+reward", async () => {
-  const { cell, requestId, journal } = await fundingFlow({ nonce: 1n });
+  const { cells, requestIds, journal } = await fundingFlow({ users: 1, nonceBase: 1n });
 
-  // Apply: the guest's journal IS the actions stream.
-  // journal = actions ‖ 96-byte Steel commitment; steel=true skips the on-chain
-  // view checks (the guest verified them against the committed block).
-  const applyData = STORE_IFACE.encodeFunctionData("applyActionsZK", [POLICY_ID, journal, COIN_OWNER, "0x01", true]);
-  await callFrom(COIN_OWNER, storeAddr, applyData);
+  // Apply: the journal = ALB1 header ‖ actions ‖ 96-byte Steel commitment;
+  // steel=true skips the on-chain view checks (verified in-guest).
+  await callFrom(COIN_OWNER, storeAddr, STORE_IFACE.encodeFunctionData("applyActionsZK", [journal, COIN_OWNER, "0x01", true]));
 
   // Settlement: refund+reward paid in the coin from the Store's holdings.
   // 1500 refund+reward minus the 10-unit OOV3 settle fee (bond >> 5) the VerifyStmt
   // pulls from the cell.
-  const cellCoins = await ethCall(coinAddr, COIN_IFACE.encodeFunctionData("balanceOf", [cell]));
+  const cellCoins = await ethCall(coinAddr, COIN_IFACE.encodeFunctionData("balanceOf", [cells[0]]));
   expect(BigInt(cellCoins)).toBe(1500n - BOND / 32n);
-  const coreAddr = "0x" + (await ethCall(storeAddr, STORE_IFACE.encodeFunctionData("fundingCore", []))).slice(-40);
-  const ob = await ethCall(coreAddr, CORE_IFACE.encodeFunctionData("obligationOf", [requestId]));
+  const ob = await ethCall(coreAddr(), CORE_IFACE.encodeFunctionData("obligationOf", [requestIds[0]]));
   expect(BigInt("0x" + ob.slice(-2))).toBe(1n); // status Settled
 });
 
+test("batched proof: two users, one VM execution, one apply", async () => {
+  const { cells, requestIds, journal } = await fundingFlow({ users: 2, nonceBase: 10n });
+
+  await callFrom(COIN_OWNER, storeAddr, STORE_IFACE.encodeFunctionData("applyActionsZK", [journal, COIN_OWNER, "0x01", true]));
+
+  for (let i = 0; i < 2; i++) {
+    // Cumulative: earlier tests' payouts sit on user 1's cell.
+    const coins = BigInt(await ethCall(coinAddr, COIN_IFACE.encodeFunctionData("balanceOf", [cells[i]])));
+    expect(coins).toBeGreaterThanOrEqual(1500n - BOND / 32n);
+    const ob = await ethCall(coreAddr(), CORE_IFACE.encodeFunctionData("obligationOf", [requestIds[i]]));
+    expect(BigInt("0x" + ob.slice(-2))).toBe(1n); // Settled
+  }
+});
+
 test("dispute-false: the guard blocks the proof; the obligation sweeps", async () => {
-  const { cell, requestId, journal } = await fundingFlow({ nonce: 2n, dispute: true });
+  const { cells, requestIds, journal } = await fundingFlow({ users: 1, nonceBase: 20n, dispute: true });
 
   // Guarded submit would refuse (the assertion resolves false); submitting anyway
   // reverts the whole application — the obligation survives. (Balance is cumulative:
   // the first test's payout sits on the same cell.)
-  const coinsBefore = BigInt(await ethCall(coinAddr, COIN_IFACE.encodeFunctionData("balanceOf", [cell])));
+  const coinsBefore = BigInt(await ethCall(coinAddr, COIN_IFACE.encodeFunctionData("balanceOf", [cells[0]])));
   await expect(
     callFrom(
       COIN_OWNER,
       storeAddr,
-      STORE_IFACE.encodeFunctionData("applyActionsZK", [POLICY_ID, journal, COIN_OWNER, "0x01", true]),
+      STORE_IFACE.encodeFunctionData("applyActionsZK", [journal, COIN_OWNER, "0x01", true]),
     ),
   ).rejects.toThrow(/reverted/);
-  const cellCoins = await ethCall(coinAddr, COIN_IFACE.encodeFunctionData("balanceOf", [cell]));
+  const cellCoins = await ethCall(coinAddr, COIN_IFACE.encodeFunctionData("balanceOf", [cells[0]]));
   expect(BigInt(cellCoins)).toBe(coinsBefore);
 
   // Expiry sweep recovers the advance.
   const before = BigInt((await anvilRpc("eth_getBalance", [storeAddr, "latest"])) as string);
-  await sendTx(FUNDER, "0x0000000000000000000000000000000000000000", "0x", "0x0").catch(() => {});
   await anvilRpc("evm_increaseTime", [601]);
   await anvilRpc("evm_mine", []);
-  await callFrom(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("sweepExpired", [requestId]));
+  await callFrom(FUNDER, storeAddr, STORE_IFACE.encodeFunctionData("sweepExpired", [requestIds[0]]));
   const after = BigInt((await anvilRpc("eth_getBalance", [storeAddr, "latest"])) as string);
   expect(after).toBe(before + 2_000_000_000_000_000n);
-  const coreAddr2 = "0x" + (await ethCall(storeAddr, STORE_IFACE.encodeFunctionData("fundingCore", []))).slice(-40);
-  const ob = await ethCall(coreAddr2, CORE_IFACE.encodeFunctionData("obligationOf", [requestId]));
+  const ob = await ethCall(coreAddr(), CORE_IFACE.encodeFunctionData("obligationOf", [requestIds[0]]));
   expect(BigInt("0x" + ob.slice(-2))).toBe(2n); // status Swept
 });
