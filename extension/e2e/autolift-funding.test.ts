@@ -53,6 +53,7 @@ function policyDocBytes(): string {
 }
 const RPC_URL = `http://127.0.0.1:${RPC_PORT}`;
 const BUNDLER_PORT = 8547;
+const PROVER_PORT = 8944;
 const BUNDLER_URL = `http://127.0.0.1:${BUNDLER_PORT}`;
 const CHAIN_ID = 31337;
 const DAPP_URL = "https://dapp.example/";
@@ -105,6 +106,7 @@ const CELL_IFACE = new Interface(["function requestFunds(bytes fundsData)"]);
 
 let anvil: ChildProcess | undefined;
 let bundler: http.Server | undefined;
+let prover: ChildProcess | undefined;
 let context: BrowserContext | undefined;
 let extensionId = "";
 
@@ -379,6 +381,39 @@ test.beforeAll(async () => {
 
   startBundler();
 
+  // The remote prover/submitter: batches prove requests into one guest execution and
+  // submits the apply server-side (dev mode: execute-only, dummy seal — the mock
+  // verifier accepts it). Submits from anvil #2 (derived from the default mnemonic).
+  const { HDNodeWallet: HD2, Mnemonic: Mn2 } = await import("ethers");
+  const submitKey = HD2.fromMnemonic(
+    Mn2.fromPhrase("test test test test test test test test test test test junk"),
+    "m/44'/60'/0'/0/2",
+  ).privateKey;
+  prover = spawn(
+    "cargo",
+    [
+      "run", "-q", "-p", "batch-proof-host", "--", "serve",
+      "--port", String(PROVER_PORT),
+      "--rpc", RPC_URL,
+      "--store", storeAddr,
+      "--submit-key", submitKey,
+      "--coin-owner", COIN_OWNER,
+      "--dev",
+      "--batch-window-ms", "500",
+    ],
+    { cwd: AUTOLIFT_ROOT },
+  );
+  // Wait for OUR server (a stale prover squatting on the port answers with the wrong
+  // store — retry until the fresh one is up).
+  for (let i = 0; ; i++) {
+    try {
+      const health = (await (await fetch(`http://127.0.0.1:${PROVER_PORT}/health`)).json()) as { ok?: boolean; store?: string };
+      if (health.ok && health.store === storeAddr.slice(2).toLowerCase()) break;
+    } catch { /* not up yet */ }
+    if (i > 120) throw new Error("prover never came up (or a stale one holds the port)");
+    await new Promise((r) => setTimeout(r, 500));
+  }
+
   context = await chromium.launchPersistentContext("", {
     headless: false,
     args: [
@@ -420,6 +455,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  prover?.kill();
   await context?.close();
   bundler?.close();
   anvil?.kill();
@@ -644,51 +680,46 @@ function coreAddr(): string {
   return coreAddrHex;
 }
 
-/** One guest execution for the whole batch — the journal settles every user. */
-async function runBatch(users: PreparedUser[]): Promise<string> {
-  const dir = mkdtempSync(path.join(tmpdir(), "autolift-e2e-"));
-  const inputJson = path.join(dir, "input.json");
-  const inputBin = path.join(dir, "input.bin");
-  writeFileSync(
-    inputJson,
-    JSON.stringify([
-      {
-        op: "policy",
-        policy_id: POLICY_ID,
-        data: policyDocBytes(),
-        proof: [],
-        index: 0,
-      },
-      ...users.map((u) => u.opJson),
-    ]),
-  );
-  const encode = spawnSync(
-    "cargo",
-    ["run", "-q", "-p", "batch-proof-host", "--", "encode", inputJson, inputBin],
-    { cwd: AUTOLIFT_ROOT, timeout: 120_000 },
-  );
-  expect(encode.status, encode.stderr?.toString()).toBe(0);
-  // Steel declarations: the guest requires these to equal the view checks it commits.
-  const steelJson = path.join(dir, "steel.json");
-  writeFileSync(
-    steelJson,
-    JSON.stringify({
-      chainId: 31337,
-      spec: "prague",
-      store: storeAddr,
-      cells: users.map((u) => u.steelCell),
-      sigs: users.map((u) => u.steelSig),
+/** One server-side batch for all users: each user's ops POST to the prover
+ *  concurrently; the server merges them into one guest execution and submits the
+ *  apply on-chain. Returns the shared journal + tx hash. */
+async function runBatch(users: PreparedUser[]): Promise<{ journal: string; txHash: string }> {
+  const results = await Promise.all(
+    users.map(async (u) => {
+      const resp = await fetch(`http://127.0.0.1:${PROVER_PORT}/prove`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ops: [
+            {
+              op: "policy",
+              policy_id: POLICY_ID,
+              data: policyDocBytes(),
+              proof: [],
+              index: 0,
+            },
+            u.opJson,
+          ],
+          steel: {
+            chainId: 31337,
+            spec: "prague",
+            store: storeAddr,
+            cells: [u.steelCell],
+            sigs: [u.steelSig],
+          },
+        }),
+      });
+      const body = (await resp.json()) as { journal?: string; txHash?: string; error?: string };
+      if (!body.journal) throw new Error(`prover: ${body.error}`);
+      return body as { journal: string; txHash: string };
     }),
   );
-  const run = spawnSync(
-    "cargo",
-    ["run", "-q", "-p", "batch-proof-host", "--", "run", inputBin, "--steel", steelJson, "--rpc", `http://127.0.0.1:${RPC_PORT}`],
-    { cwd: AUTOLIFT_ROOT, timeout: 240_000 },
-  );
-  expect(run.status, run.stderr?.toString()).toBe(0);
-  const journalLine = run.stdout.toString().split("\n").find((l) => l.startsWith("journal: "));
-  expect(journalLine, run.stdout.toString()).toBeTruthy();
-  return journalLine!.slice("journal: ".length).trim();
+  // Every waiter in the batch gets the same journal and the same transaction.
+  for (const r of results) {
+    expect(r.journal).toBe(results[0]!.journal);
+    expect(r.txHash).toBe(results[0]!.txHash);
+  }
+  return results[0]!;
 }
 
 /** The dapp page with a virtual authenticator + the extension wallet connected. */
@@ -715,7 +746,7 @@ async function connectDapp(): Promise<{ page: Page; cell: string }> {
 interface FlowResult {
   cells: string[];
   requestIds: string[];
-  journal: string;
+  users: PreparedUser[];
 }
 
 async function fundingFlow(opts: { users: number; nonceBase: bigint; dispute?: boolean }): Promise<FlowResult> {
@@ -725,17 +756,16 @@ async function fundingFlow(opts: { users: number; nonceBase: bigint; dispute?: b
   for (let i = 1; i < opts.users; i++) {
     users.push(await prepareUser(page, { nonce: opts.nonceBase + BigInt(i) }));
   }
-  const journal = await runBatch(users);
   await page.close();
-  return { cells: users.map((u) => u.cell), requestIds: users.map((u) => u.requestId), journal };
+  return { cells: users.map((u) => u.cell), requestIds: users.map((u) => u.requestId), users };
 }
 
 test("context funding: advance → ceremony → in-guest proof → ERC20 refund+reward", async () => {
-  const { cells, requestIds, journal } = await fundingFlow({ users: 1, nonceBase: 1n });
-
-  // Apply: the journal = ALB1 header ‖ actions ‖ 96-byte Steel commitment;
-  // steel=true skips the on-chain view checks (verified in-guest).
-  await callFrom(COIN_OWNER, storeAddr, STORE_IFACE.encodeFunctionData("applyActionsZK", [journal, COIN_OWNER, "0x01", true]));
+  // The prove request is batched and applied server-side (the txHash comes back with
+  // the journal; the ALB1 header + Steel suffix ride inside).
+  const { cells, requestIds, users } = await fundingFlow({ users: 1, nonceBase: 1n });
+  const { txHash } = await runBatch(users);
+  expect(txHash).toMatch(/^0x[0-9a-f]{64}$/);
 
   // Settlement: refund+reward paid in the coin from the Store's holdings.
   // 1500 refund+reward minus the 10-unit OOV3 settle fee (bond >> 5) the VerifyStmt
@@ -746,10 +776,11 @@ test("context funding: advance → ceremony → in-guest proof → ERC20 refund+
   expect(BigInt("0x" + ob.slice(-2))).toBe(1n); // status Settled
 });
 
-test("batched proof: two users, one VM execution, one apply", async () => {
-  const { cells, requestIds, journal } = await fundingFlow({ users: 2, nonceBase: 10n });
-
-  await callFrom(COIN_OWNER, storeAddr, STORE_IFACE.encodeFunctionData("applyActionsZK", [journal, COIN_OWNER, "0x01", true]));
+test("batched proof: two users, one VM execution, one transaction", async () => {
+  // Two users' requests merge into ONE batch → one guest execution → one tx.
+  const { cells, requestIds, users } = await fundingFlow({ users: 2, nonceBase: 10n });
+  const { txHash } = await runBatch(users);
+  expect(txHash).toMatch(/^0x[0-9a-f]{64}$/);
 
   for (let i = 0; i < 2; i++) {
     // Cumulative: earlier tests' payouts sit on user 1's cell.
@@ -760,22 +791,15 @@ test("batched proof: two users, one VM execution, one apply", async () => {
   }
 });
 
-test("dispute-false: the guard blocks the proof; the obligation sweeps", async () => {
-  const { cells, requestIds, journal } = await fundingFlow({ users: 1, nonceBase: 20n, dispute: true });
-
-  // Guarded submit would refuse (the assertion resolves false); submitting anyway
-  // reverts the whole application — the obligation survives. (Balance is cumulative:
-  // the first test's payout sits on the same cell.)
-  const coinsBefore = BigInt(await ethCall(coinAddr, COIN_IFACE.encodeFunctionData("balanceOf", [cells[0]])));
-  await expect(
-    callFrom(
-      COIN_OWNER,
-      storeAddr,
-      STORE_IFACE.encodeFunctionData("applyActionsZK", [journal, COIN_OWNER, "0x01", true]),
-    ),
-  ).rejects.toThrow(/reverted/);
-  const cellCoins = await ethCall(coinAddr, COIN_IFACE.encodeFunctionData("balanceOf", [cells[0]]));
-  expect(BigInt(cellCoins)).toBe(coinsBefore);
+test("dispute-false: the guarded submit refuses; the obligation sweeps", async () => {
+  // The server preflights the apply; a resolved-false statement fails the preflight —
+  // no transaction is sent, the obligation survives, and the expiry sweep recovers
+  // the advance. (Balance is cumulative: earlier tests' payouts sit on the cell.)
+  const { cells, requestIds, users } = await fundingFlow({ users: 1, nonceBase: 20n, dispute: true });
+  await expect(runBatch(users)).rejects.toThrow(/prover:/);
+  const coins = BigInt(await ethCall(coinAddr, COIN_IFACE.encodeFunctionData("balanceOf", [cells[0]])));
+  // No payout landed (the balance equals the earlier tests' cumulative payout).
+  expect(coins).toBe(2n * (1500n - BOND / 32n));
 
   // Expiry sweep recovers the advance.
   const before = BigInt((await anvilRpc("eth_getBalance", [storeAddr, "latest"])) as string);
