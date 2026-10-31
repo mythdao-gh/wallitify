@@ -45,7 +45,10 @@ export interface FlowDisplay {
 
 /** Deterministic JSON: object keys sorted recursively. */
 export function canonicalJson(value: unknown): string {
-  if (typeof value === "bigint") return JSON.stringify(value.toString());
+  // integers ≤ 2^53-1 render as bare JSON numbers (host-language-independent);
+  // larger integers MUST arrive as strings over JSON anyway
+  if (typeof value === "bigint")
+    return value <= BigInt(Number.MAX_SAFE_INTEGER) ? JSON.stringify(Number(value)) : JSON.stringify(value.toString());
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   const o = value as Record<string, unknown>;
@@ -195,4 +198,82 @@ export function formatFlow(flow: Flow, opts: FlowDisplayOptions = {}): FlowDispl
     };
   });
   return { steps, template: state.template, canonicalHash: flowCanonicalHash(flow) };
+}
+
+/* ------------------------------------------------------------------ */
+/* GKEI-I envelope detection + rendering (the must-know path): a        */
+/* signTypedData payload whose primary type is InflatedFlow is a flow   */
+/* the user must provably understand — render every step, and show the  */
+/* sourceHash the deflator binds execution to.                          */
+/* ------------------------------------------------------------------ */
+
+export interface InflatedArgLike {
+  abiType: string;
+  value: string;
+}
+export interface InflatedStepLike {
+  kind: string;
+  to: string;
+  method: string;
+  value: string;
+  args: InflatedArgLike[];
+}
+export interface InflatedEnvelopeLike {
+  types?: Record<string, { name: string; type: string }[]>;
+  primaryType?: string;
+  message?: { sourceHash?: string; steps?: InflatedStepLike[] };
+}
+
+export function isInflatedFlowEnvelope(td: InflatedEnvelopeLike): boolean {
+  return (
+    !!td.types?.InflatedFlow &&
+    (td.primaryType === "InflatedFlow" || td.primaryType === undefined) &&
+    Array.isArray(td.message?.steps)
+  );
+}
+
+export interface InflatedEnvelopeDisplay {
+  steps: FlowStepDisplay[];
+  sourceHash: string;
+}
+
+/** Render the message of an InflatedFlow envelope for approval review. */
+export function formatInflatedEnvelope(td: InflatedEnvelopeLike): InflatedEnvelopeDisplay {
+  const msg = td.message!;
+  const steps: FlowStepDisplay[] = msg.steps!.map((s, index) => {
+    if (s.kind === "sign") {
+      return {
+        index,
+        kind: "Signature commitment",
+        title: "off-chain signature (bound by hash)",
+        rows: [{ label: "commitment", value: s.value, mono: true }],
+      };
+    }
+    if (s.kind === "send") {
+      return {
+        index,
+        kind: "Send",
+        title: `send ${s.value} wei`,
+        rows: [
+          { label: "to", value: s.to, mono: true },
+          { label: "value (wei)", value: s.value },
+        ],
+      };
+    }
+    return {
+      index,
+      kind: "Contract call",
+      title: s.method,
+      rows: [
+        { label: "to", value: s.to, mono: true },
+        ...s.args.map((a, i) => ({
+          label: `arg ${i} (${a.abiType})`,
+          value: a.value,
+          mono: a.value.startsWith("0x"),
+        })),
+        ...(s.value !== "0" && s.value !== "" ? [{ label: "value (wei)", value: s.value }] : []),
+      ],
+    };
+  });
+  return { steps, sourceHash: msg.sourceHash ?? "" };
 }

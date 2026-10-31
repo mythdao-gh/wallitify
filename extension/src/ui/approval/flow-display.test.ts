@@ -70,3 +70,56 @@ describe("canonical identity", () => {
     expect(flowCanonicalHash(a)).toBe(id(canonicalJson(a)));
   });
 });
+
+describe("inflated envelope (GKE1-I must-know path)", () => {
+  const ENVELOPE = {
+    primaryType: "InflatedFlow",
+    types: {
+      InflatedArg: [
+        { name: "abiType", type: "string" },
+        { name: "value", type: "string" },
+      ],
+      InflatedStep: [
+        { name: "kind", type: "string" },
+        { name: "to", type: "string" },
+        { name: "method", type: "string" },
+        { name: "value", type: "string" },
+        { name: "args", type: "InflatedArg[]" },
+      ],
+      InflatedFlow: [
+        { name: "sourceHash", type: "bytes32" },
+        { name: "steps", type: "InflatedStep[]" },
+      ],
+    },
+    message: {
+      sourceHash: "0x" + "12".repeat(32),
+      steps: [
+        {
+          kind: "call",
+          to: "0x2222222222222222222222222222222222222222",
+          method: "transfer(address,uint256)",
+          value: "0",
+          args: [
+            { abiType: "address", value: "0x3333333333333333333333333333333333333333" },
+            { abiType: "uint256", value: "7" },
+          ],
+        },
+        { kind: "send", to: "0x3333333333333333333333333333333333333333", method: "", value: "5", args: [] },
+        { kind: "sign", to: "", method: "", value: "0x" + "ab".repeat(32), args: [] },
+      ],
+    },
+  };
+
+  it("detects and renders an InflatedFlow envelope", async () => {
+    const { isInflatedFlowEnvelope, formatInflatedEnvelope } = await import("./flow-display");
+    expect(isInflatedFlowEnvelope(ENVELOPE)).toBe(true);
+    expect(isInflatedFlowEnvelope({ types: {} })).toBe(false);
+    const d = formatInflatedEnvelope(ENVELOPE);
+    expect(d.steps).toHaveLength(3);
+    expect(d.steps[0].title).toBe("transfer(address,uint256)");
+    expect(d.steps[0].rows[1].value).toBe("0x3333333333333333333333333333333333333333");
+    expect(d.steps[1].kind).toBe("Send");
+    expect(d.steps[2].kind).toBe("Signature commitment");
+    expect(d.sourceHash).toBe("0x" + "12".repeat(32));
+  });
+});

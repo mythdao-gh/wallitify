@@ -4,6 +4,7 @@
   import type { UiResponse } from "../../background/ui-messages.js";
   import type { ApprovalRequest, ApprovalAccountOption } from "../../background/approvals.js";
   import { formatPersonalSign, formatTypedData } from "./signing-display.js";
+  import { isInflatedFlowEnvelope, formatInflatedEnvelope } from "./flow-display.js";
 
   let approvalId = $state<string | null>(null);
   let req = $state<ApprovalRequest | null>(null);
@@ -74,6 +75,12 @@
   const typedDisplay = $derived(
     req?.kind === "signTypedData" && req.payload
       ? formatTypedData(req.payload as Parameters<typeof formatTypedData>[0])
+      : null,
+  );
+  // GKE1-I must-know path: an InflatedFlow envelope renders as a flow review.
+  const inflatedDisplay = $derived(
+    req?.kind === "signTypedData" && req.payload && isInflatedFlowEnvelope(req.payload as never)
+      ? formatInflatedEnvelope(req.payload as never)
       : null,
   );
   const messageDisplay = $derived(
