@@ -45,6 +45,7 @@ export interface FlowDisplay {
 
 /** Deterministic JSON: object keys sorted recursively. */
 export function canonicalJson(value: unknown): string {
+  if (typeof value === "bigint") return JSON.stringify(value.toString());
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   const o = value as Record<string, unknown>;
