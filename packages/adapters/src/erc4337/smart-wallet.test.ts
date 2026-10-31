@@ -1,3 +1,4 @@
+import { hashMessage, TypedDataEncoder } from "ethers";
 import { describe, expect, it, vi } from "vitest";
 import { Wallet, SigningKey, computeAddress, getBytes } from "ethers";
 import type { Provider, FeeData } from "ethers";
@@ -182,7 +183,7 @@ describe("smartWalletAdapter", () => {
     expect(op.paymasterVerificationGasLimit).toBe(300_000n);
   });
 
-  it("signMessage/signTypedData delegate to the owner (ERC-1271 semantics)", async () => {
+  it("signMessage signs the raw EIP-191 digest (ERC-1271 bare-sig semantics)", async () => {
     const captured: Captured = { sent: [], estimates: 0, paymasterCalls: [] };
     const adapter = makeAdapter(captured);
     const sig = (await adapter({
@@ -191,7 +192,42 @@ describe("smartWalletAdapter", () => {
       address: SMART,
       message: "hello",
     })) as string;
-    expect(sig).toBe(await ownerWallet.signMessage("hello"));
+    // The account's isValidSignature checks the owner's BARE signature over
+    // the raw EIP-191 digest. For ECDSA owners this equals signMessage
+    // (ethers signs exactly that digest); the path MATTERS for raw-format
+    // owners (SLH-DSA), where a prefix-wrapping signMessage would sign the
+    // wrong bytes — mintSignature/signDigest never wrap.
+    expect(sig).toBe(
+      ownerWallet.signingKey.sign(hashMessage("hello")).serialized,
+    );
+  });
+
+  it("signTypedData signs the raw EIP-712 digest (bare-sig semantics)", async () => {
+    const captured: Captured = { sent: [], estimates: 0, paymasterCalls: [] };
+    const adapter = makeAdapter(captured);
+    const typedData = {
+      domain: { name: "AuthMock", version: "1", chainId: 31337, verifyingContract: SMART },
+      types: {
+        TransferWithAuthorization: [
+          { name: "from", type: "address" },
+          { name: "to", type: "address" },
+          { name: "value", type: "uint256" },
+        ],
+      },
+      message: { from: SMART, to: TARGET, value: 5 },
+    };
+    const sig = (await adapter({
+      id: "5b",
+      kind: "signTypedData",
+      address: SMART,
+      typedData,
+    })) as string;
+    const digest = TypedDataEncoder.hash(
+      typedData.domain,
+      typedData.types,
+      typedData.message,
+    );
+    expect(sig).toBe(ownerWallet.signingKey.sign(digest).serialized);
   });
 
   it("switchChain accepts only the configured chain", async () => {

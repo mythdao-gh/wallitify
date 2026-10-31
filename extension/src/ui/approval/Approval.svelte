@@ -3,6 +3,7 @@
   import { Button, Card, Checkbox, Divider, ListItem } from "m3-svelte";
   import type { UiResponse } from "../../background/ui-messages.js";
   import type { ApprovalRequest, ApprovalAccountOption } from "../../background/approvals.js";
+  import { formatPersonalSign, formatTypedData } from "./signing-display.js";
 
   let approvalId = $state<string | null>(null);
   let req = $state<ApprovalRequest | null>(null);
@@ -67,6 +68,20 @@
 
   const payloadText = $derived(
     req?.payload !== undefined ? JSON.stringify(req.payload, null, 2) : null,
+  );
+
+  // Human-reviewable signing displays (typed data / personal_sign).
+  const typedDisplay = $derived(
+    req?.kind === "signTypedData" && req.payload
+      ? formatTypedData(req.payload as Parameters<typeof formatTypedData>[0])
+      : null,
+  );
+  const messageDisplay = $derived(
+    req?.kind === "signMessage" && req.payload
+      ? formatPersonalSign(
+          (req.payload as { message?: string }).message ?? "",
+        )
+      : null,
   );
 </script>
 
@@ -150,7 +165,42 @@
           <p class="origin mono">{p.challenge}</p>
         {/if}
 
-        {#if payloadText}
+        {#if req.kind === "signTypedData" && typedDisplay}
+          <Divider />
+          <p class="origin-label">Typed data (EIP-712)</p>
+          {#each typedDisplay.domain as row}
+            <p class="field-row">
+              <span class="field-label">{row.label}</span>
+              <span class={row.mono ? "mono field-value" : "field-value"}>{row.value}</span>
+            </p>
+          {/each}
+          <p class="origin-label" style="margin-top: 8px">{typedDisplay.primaryType}</p>
+          {#each typedDisplay.fields as row}
+            <p class="field-row">
+              <span class="field-label">{row.label}</span>
+              <span class={row.mono ? "mono field-value" : "field-value"}>{row.value}</span>
+            </p>
+          {/each}
+          <p class="origin-label" style="margin-top: 8px">Digest (signed)</p>
+          <p class="origin mono digest">{typedDisplay.digest}</p>
+          {#if req.smartAccount}
+            <p class="smart-badge" title="ERC-1271">
+              ⬡ Smart account — verified on-chain by the contract (ERC-1271), not ecrecover
+            </p>
+          {/if}
+          <details class="raw"><summary>Raw JSON</summary><pre class="payload">{payloadText}</pre></details>
+        {:else if req.kind === "signMessage" && messageDisplay}
+          <Divider />
+          <p class="origin-label">Message{messageDisplay.kind === "hex" ? " (hex — not printable text)" : ""}</p>
+          <pre class="payload">{messageDisplay.body}</pre>
+          <p class="origin-label">Digest (EIP-191, signed)</p>
+          <p class="origin mono">{messageDisplay.digest}</p>
+          {#if req.smartAccount}
+            <p class="smart-badge" title="ERC-1271">
+              ⬡ Smart account — verified on-chain by the contract (ERC-1271), not ecrecover
+            </p>
+          {/if}
+        {:else if payloadText}
           <Divider />
           <pre class="payload">{payloadText}</pre>
         {/if}
@@ -195,6 +245,31 @@
     margin: 0;
     font-weight: 600;
     word-break: break-all;
+  }
+  .field-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 2px 0;
+    font-size: 0.85rem;
+  }
+  .field-label {
+    opacity: 0.65;
+    flex-shrink: 0;
+  }
+  .field-value {
+    text-align: right;
+    word-break: break-all;
+  }
+  .digest {
+    font-size: 0.75rem;
+    word-break: break-all;
+  }
+  details.raw summary {
+    cursor: pointer;
+    font-size: 0.8rem;
+    opacity: 0.65;
+    margin-top: 8px;
   }
   .smart-badge {
     display: inline-block;

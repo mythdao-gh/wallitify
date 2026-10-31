@@ -4,6 +4,8 @@
  * implementation keeps it — this adapter only formats calls.
  */
 import {
+  getBytes,
+  isHexString,
   JsonRpcProvider,
   Transaction,
   type BytesLike,
@@ -102,8 +104,14 @@ export function signerAdapter(
       case "getAccounts":
         return accounts.map((a) => a.address);
 
-      case "signMessage":
-        return findAccount(accounts, req.address).signMessage(req.message);
+      case "signMessage": {
+        // personal_sign semantics: 0x-prefixed messages are hex DATA —
+        // decode before signing (ethers treats strings as literal UTF-8).
+        const msg = req.message;
+        return findAccount(accounts, req.address).signMessage(
+          isHexString(msg) ? getBytes(msg) : msg,
+        );
+      }
 
       case "signTypedData": {
         const acct = findAccount(accounts, req.address);

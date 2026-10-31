@@ -8,7 +8,7 @@
  *   (paymaster final data) → owner signs userOpHash → send → poll receipt →
  *   return on-chain tx hash.
  */
-import type { Provider } from "ethers";
+import { getBytes, hashMessage, isHexString, TypedDataEncoder, type Provider } from "ethers";
 import {
   ErrorCodes,
   ProtocolError,
@@ -343,25 +343,35 @@ export function smartWalletAdapter(
         return waitForReceipt(opHash);
       }
 
-      // ERC-1271: the owner's bare signature is what the account's
-      // isValidSignature checks against on-chain. Documented in the plan.
+      // ERC-1271 smart-account signing: the account's isValidSignature
+      // checks the owner's BARE signature over the raw digest (EIP-191 for
+      // personal_sign, EIP-712 for typed data) — NOT the owner's
+      // prefix-wrapping signMessage/signTypedData. This is what makes
+      // smart-wallet signatures verify on-chain (utils/auth's AuthCore and
+      // every 1271 account consume exactly this shape).
       case "signMessage": {
         const owner = await ownerAddress();
-        return opts.owner({
-          id: req.id,
-          kind: "signMessage",
-          address: owner,
-          message: req.message,
-        });
+        const format = opts.ownerSignatureFormat ?? "rsv65";
+        // personal_sign semantics: 0x-prefixed messages are hex DATA, not
+        // text — decode before hashing (ethers' hashMessage(string) treats
+        // strings as literal UTF-8, the classic mismatch).
+        const msg = req.message;
+        return signDigest(
+          opts.owner,
+          owner,
+          hashMessage(isHexString(msg) ? getBytes(msg) : msg),
+          format,
+        );
       }
       case "signTypedData": {
         const owner = await ownerAddress();
-        return opts.owner({
-          id: req.id,
-          kind: "signTypedData",
-          address: owner,
-          typedData: req.typedData,
-        });
+        const format = opts.ownerSignatureFormat ?? "rsv65";
+        const digest = TypedDataEncoder.hash(
+          req.typedData.domain,
+          req.typedData.types,
+          req.typedData.message,
+        );
+        return signDigest(opts.owner, owner, digest, format);
       }
 
       // T-8.8 wallitify signature API: minting a signature IS producing the
