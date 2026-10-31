@@ -228,6 +228,9 @@ importers:
 
   extension:
     dependencies:
+      '@gkgo/flow-encoding':
+        specifier: file:../../utils/encoding
+        version: file:../utils/encoding
       '@gkgo/wallet-adapters':
         specifier: workspace:*
         version: link:../packages/adapters
@@ -696,6 +699,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@gkgo/flow-encoding@file:../utils/encoding':
+    resolution: {directory: ../utils/encoding, type: directory}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -2122,6 +2128,13 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@gkgo/flow-encoding@file:../utils/encoding':
+    dependencies:
+      ethers: 6.17.0
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
 
   '@iconify/types@2.0.0': {}
 

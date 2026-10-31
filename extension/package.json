@@ -13,7 +13,8 @@
     "@gkgo/wallet-adapters": "workspace:*",
     "@gkgo/wallet-protocol": "workspace:*",
     "ethers": "^6.17.0",
-    "m3-svelte": "^7.2.1"
+    "m3-svelte": "^7.2.1",
+    "@gkgo/flow-encoding": "file:../../utils/encoding"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^3.0.0",
