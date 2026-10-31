@@ -1,6 +1,6 @@
 {
   "name": "@gkgo/extension",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "description": "Wallitify browser extension: registry, permissions, aggregator, Svelte UI.",
   "type": "module",
   "scripts": {
