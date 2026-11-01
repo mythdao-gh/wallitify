@@ -5,7 +5,7 @@
  * sphincWalletAdapter, and signs every digest with @noble/post-quantum's
  * SLH-DSA-SHA2-128s — the same parameter set Wallet.sol verifies on-chain.
  *
- * The bundle is built by the e2e setup (esbuild IIFE) and served on
+ * The bundle is built by the e2e setup (rolldown IIFE) and served on
  * https://fixture-wallet.example/ by the test's route handler.
  *
  * Window config injected by the route handler (before this script):

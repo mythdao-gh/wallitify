@@ -17,7 +17,7 @@
  */
 import { test, expect, chromium, type BrowserContext, type Page } from "playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { build } from "esbuild";
+import { rolldown } from "rolldown";
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -317,16 +317,16 @@ if (typeof globalThis.Buffer === "undefined") {
   };
 }
 `;
-  const fixtureBundle = await build({
-    entryPoints: [path.join(__dirname, "fixture-wallet-entry.ts")],
-    bundle: true,
-    format: "iife",
-    target: "es2022",
-    write: false,
+  const fixtureBuilder = await rolldown({
+    input: path.join(__dirname, "fixture-wallet-entry.ts"),
     platform: "browser",
     define: { "process.env.NODE_ENV": '"production"' },
-    banner: { js: bufferShim },
   });
+  const fixtureOut = await fixtureBuilder.generate({
+    format: "iife",
+    banner: bufferShim,
+  });
+  const fixtureCode = fixtureOut.output[0]!.code;
 
   // ── Chromium with the extension ──────────────────────────────────────────
   context = await chromium.launchPersistentContext("", {
@@ -375,7 +375,7 @@ if (typeof globalThis.Buffer === "undefined") {
       contentType: "text/html",
       body: `<!doctype html><html><head><title>fixture wallet</title></head>
 <body><script>window.__fixture = ${fixtureConfig};</script>
-<script>${fixtureBundle.outputFiles[0]!.text}</script></body></html>`,
+<script>${fixtureCode}</script></body></html>`,
     });
   });
   await context.route(DAPP_URL, async (route) => {

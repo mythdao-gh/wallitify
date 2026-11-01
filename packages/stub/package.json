@@ -9,13 +9,13 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --format=iife --minify --outfile=dist/stub.js && tsc -p tsconfig.json",
+    "build": "rolldown src/index.ts --format iife --minify --file dist/stub.js && tsc -p tsconfig.json",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "esbuild": "^0.28.0",
     "jsdom": "^25.0.0",
+    "rolldown": "^1.2.16",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
   },
