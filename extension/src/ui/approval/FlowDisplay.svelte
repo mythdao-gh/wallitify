@@ -1,7 +1,7 @@
 <script lang="ts">
   /** Renders a GKE1 flow (template or resolved) for approval review. */
   import type { Flow } from "@gkgo/flow-encoding";
-  import { formatFlow } from "./flow-display";
+  import { formatFlow, chainName } from "./flow-display";
 
   interface Props {
     flow: Flow;
@@ -17,7 +17,16 @@
   {#if display.template}
     <p class="template-badge">Template — some values are not yet bound</p>
   {/if}
+  {#if display.chains.length > 1}
+    <p class="multichain-banner">
+      ⛓ This flow spans {display.chains.length} chains ({display.chains.map(chainName).join(" → ")}) — later
+      chains execute after bridging; earlier transactions cannot be undone if a later step fails.
+    </p>
+  {/if}
   {#each display.steps as step}
+    {#if step.chainId !== undefined && (step.index === 0 || display.steps[step.index - 1]?.chainId !== step.chainId)}
+      <p class="chain-header">{chainName(step.chainId)}</p>
+    {/if}
     <div class="step">
       <p class="step-head">
         <span class="step-index">{step.index + 1}</span>
@@ -46,6 +55,21 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+  .multichain-banner {
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(160, 100, 255, 0.16);
+    font-size: 12px;
+  }
+  .chain-header {
+    margin: 4px 0 -2px;
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.65;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
   }
   .template-badge {
     margin: 0;

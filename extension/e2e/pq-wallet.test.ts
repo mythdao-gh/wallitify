@@ -320,8 +320,8 @@ if (typeof globalThis.Buffer === "undefined") {
   const fixtureBuilder = await rolldown({
     input: path.join(__dirname, "fixture-wallet-entry.ts"),
     platform: "browser",
-    define: { "process.env.NODE_ENV": '"production"' },
-  });
+    define: { "process.env.NODE_ENV": '"production"' }, // supported at runtime; missing from 1.2.x types
+  } as Parameters<typeof rolldown>[0]);
   const fixtureOut = await fixtureBuilder.generate({
     format: "iife",
     banner: bufferShim,

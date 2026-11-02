@@ -116,10 +116,37 @@ describe("inflated envelope (GKE1-I must-know path)", () => {
     expect(isInflatedFlowEnvelope({ types: {} })).toBe(false);
     const d = formatInflatedEnvelope(ENVELOPE);
     expect(d.steps).toHaveLength(3);
-    expect(d.steps[0].title).toBe("transfer(address,uint256)");
-    expect(d.steps[0].rows[1].value).toBe("0x3333333333333333333333333333333333333333");
-    expect(d.steps[1].kind).toBe("Send");
-    expect(d.steps[2].kind).toBe("Signature commitment");
+    expect(d.steps[0]!.title).toBe("transfer(address,uint256)");
+    expect(d.steps[0]!.rows[1]!.value).toBe("0x3333333333333333333333333333333333333333");
+    expect(d.steps[1]!.kind).toBe("Send");
+    expect(d.steps[2]!.kind).toBe("Signature commitment");
     expect(d.sourceHash).toBe("0x" + "12".repeat(32));
+  });
+});
+
+describe("multi-chain display (M-3)", () => {
+  const TOPIC = "0x" + "ab".repeat(32);
+  const MC = [
+    { kind: "call" as const, chain: 1, to: TOKEN, data: { $abi: "transfer(address,uint256)", args: ["<me>", 7n] } },
+    { kind: "await" as const, chain: 8453, event: { emitter: TOKEN, topic0: TOPIC, match: { topic1: "<step:0.tx>" } }, timeout: 600 },
+    { kind: "call" as const, to: TOKEN, data: { $abi: "approve(address,uint256)", args: ["<me>", 1n] } },
+  ];
+
+  it("groups chains, inherits across segments, renders await", async () => {
+    const d = formatFlow(MC, { me: ME });
+    expect(d.chains).toEqual([1, 8453]);
+    expect(d.steps[0]!.chainId).toBe(1);
+    expect(d.steps[1]!.chainId).toBe(8453);
+    expect(d.steps[2]!.chainId).toBe(8453); // inherited
+    const w = d.steps[1]!;
+    expect(w.kind).toBe("Wait");
+    expect(w.title).toContain("Base");
+    expect(w.rows.find((r) => r.label === "topic1")?.value).toContain("<step:0.tx>");
+    expect(w.rows.find((r) => r.label === "timeout")?.value).toBe("600s");
+  });
+
+  it("single-chain flows report one chain", () => {
+    const d = formatFlow([{ kind: "send" as const, to: "<me>", value: 5 }]);
+    expect(d.chains).toEqual([]);
   });
 });

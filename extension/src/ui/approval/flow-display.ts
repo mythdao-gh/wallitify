@@ -26,8 +26,21 @@ export interface FlowDisplayOptions {
   amounts?: Record<string, bigint> | undefined;
 }
 
+const CHAIN_NAMES: Record<number, string> = {
+  1: "Ethereum mainnet",
+  8453: "Base",
+  10: "Optimism",
+  42161: "Arbitrum One",
+  31337: "local testnet",
+};
+export function chainName(id: number): string {
+  return CHAIN_NAMES[id] ?? `chain ${id}`;
+}
+
 export interface FlowStepDisplay {
   index: number;
+  /** Effective chain (steps inherit the previous step's chain). */
+  chainId?: number | undefined;
   /** "Contract call" | "Send" | "Signature" */
   kind: string;
   /** One-line summary (method name, recipient, …). */
@@ -41,6 +54,8 @@ export interface FlowDisplay {
   template: boolean;
   /** keccak256 of the canonical JSON — the cross-checkable flow identity. */
   canonicalHash: string;
+  /** Distinct chains touched, in order — drives the multi-chain banner. */
+  chains: number[];
 }
 
 /** Deterministic JSON: object keys sorted recursively. */
@@ -74,6 +89,10 @@ function placeholderSource(token: string): string {
       return `signature from step ${ph.step}`;
     case "deadline":
       return `signing time + ${ph.seconds}s`;
+    case "nonce":
+      return "fresh random nonce";
+    case "step":
+      return `tx hash of step ${ph.step}`;
   }
 }
 
@@ -120,15 +139,36 @@ function fmtAbi(
   return { title: `${name}(${params.join(", ")})`, rows };
 }
 
+function stepChainOf(step: Flow[number]): number | undefined {
+  return "chain" in step ? step.chain : undefined;
+}
+
 /** Render a flow for review. Throws on invalid flows (validator-gated). */
 export function formatFlow(flow: Flow, opts: FlowDisplayOptions = {}): FlowDisplay {
   validateFlow(flow);
   validateSigRefs(flow);
   const state = { template: false };
+  let currentChain: number | undefined = undefined;
   const steps: FlowStepDisplay[] = flow.map((step, index) => {
+    if (step.kind !== "sign" && stepChainOf(step) !== undefined) currentChain = stepChainOf(step);
+    const chainId = step.kind === "sign" ? stepChainOf(step) : (stepChainOf(step) ?? currentChain);
+    if (step.kind === "await") {
+      const rows: DisplayRow[] = [
+        { label: "emitter", value: fmtValue(step.event.emitter, opts, state), mono: true },
+        { label: "event", value: step.event.topic0, mono: true },
+        ...Object.entries(step.event.match ?? {}).map(([k, v]) => ({
+          label: k,
+          value: fmtValue(v, opts, state),
+          mono: true,
+        })),
+        { label: "timeout", value: `${step.timeout ?? 300}s` },
+      ];
+      return { index, kind: "Wait", title: `wait for event${stepChainOf(step) ? ` on ${chainName(stepChainOf(step)!)}` : ""}`, rows, chainId };
+    }
     if (step.kind === "send") {
       return {
         index,
+        chainId,
         kind: "Send",
         title: `send ${fmtValue(step.value, opts, state)} wei`,
         rows: [
@@ -148,7 +188,7 @@ export function formatFlow(flow: Flow, opts: FlowDisplayOptions = {}): FlowDispl
         rows.push({ label: "data", value: fmtValue(step.data, opts, state), mono: true });
       }
       if (step.value !== undefined) rows.push({ label: "value (wei)", value: fmtValue(step.value, opts, state) });
-      return { index, kind: "Contract call", title, rows };
+      return { index, chainId, kind: "Contract call", title, rows };
     }
     // sign
     if (typeof step.data === "object" && "$712" in step.data) {
@@ -197,7 +237,8 @@ export function formatFlow(flow: Flow, opts: FlowDisplayOptions = {}): FlowDispl
       rows: [{ label: "message", value: fmtValue(step.data, opts, state) }],
     };
   });
-  return { steps, template: state.template, canonicalHash: flowCanonicalHash(flow) };
+  const chains = [...new Set(steps.map((st) => st.chainId).filter((c): c is number => c !== undefined))];
+  return { steps, template: state.template, canonicalHash: flowCanonicalHash(flow), chains };
 }
 
 /* ------------------------------------------------------------------ */
