@@ -7,14 +7,16 @@
     "build": "pnpm --filter @gkgo/wallet-stub build && mkdir -p public && cp ../packages/stub/dist/stub.js public/stub.js && node scripts/sync-autolift-artifacts.mjs && vite build",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "typecheck": "tsc -p tsconfig.json --noEmit && svelte-check --tsconfig ./tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json --noEmit && svelte-check --tsconfig ./tsconfig.json",
+    "package": "pnpm build && node scripts/package-extension.mjs"
   },
   "dependencies": {
     "@gkgo/wallet-adapters": "workspace:*",
     "@gkgo/wallet-protocol": "workspace:*",
     "ethers": "^6.17.0",
     "m3-svelte": "^7.2.1",
-    "@gkgo/flow-encoding": "file:../../utils/encoding"
+    "@gkgo/flow-encoding": "file:../../utils/encoding",
+    "@gkgo/ext-build": "file:../../utils/extbuild"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^3.0.0",
