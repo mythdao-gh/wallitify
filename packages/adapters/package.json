@@ -1,6 +1,6 @@
 {
   "name": "@gkgo/wallet-adapters",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "description": "Translation layers into the Wallitify wallet handler: signer->wallet and smart-wallet->wallet (ERC-4337).",
   "type": "module",
   "main": "./src/index.ts",

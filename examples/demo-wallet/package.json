@@ -1,7 +1,7 @@
 {
   "name": "@gkgo/example-demo-wallet",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.0.1",
   "description": "Demo Svelte web wallet using @gkgo/wallet-sdk with ethers under the hood.",
   "type": "module",
   "scripts": {

@@ -8,7 +8,7 @@ import type { ManifestV3Export } from "@crxjs/vite-plugin";
 const manifest: ManifestV3Export = {
   manifest_version: 3,
   name: "Wallitify",
-  version: "0.1.0",
+  version: "0.0.1",
   description:
     "One merged wallet per page: web wallets register themselves, Wallitify injects a single aggregated EIP-1193 provider.",
   permissions: ["storage", "tabs"],
