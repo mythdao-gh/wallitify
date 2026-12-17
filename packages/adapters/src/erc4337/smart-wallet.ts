@@ -75,6 +75,8 @@ export interface SmartWalletOptions {
     context?: Record<string, unknown>;
     fetchImpl?: typeof fetch;
   };
+  /** Opt-in, wallet-owned permission handler. It must verify deployments and confirm the exact grant. */
+  executionPermission?: (req: Extract<WalletRequest, { kind: "executionPermission" }>) => Promise<unknown>;
   /** Receipt polling. */
   receiptTimeoutMs?: number;
   receiptPollMs?: number;
@@ -334,6 +336,19 @@ export function smartWalletAdapter(
     switch (req.kind) {
       case "getAccounts":
         return [opts.account.address];
+
+      case "executionPermission": {
+        if (req.address.toLowerCase() !== opts.account.address.toLowerCase()) {
+          throw new ProtocolError(ErrorCodes.Unauthorized, "permission request is for a different account");
+        }
+        if (req.chainId !== opts.chainId) {
+          throw new ProtocolError(ErrorCodes.ChainDisconnected, "permission request is for a different chain");
+        }
+        if (opts.executionPermission) return opts.executionPermission(req);
+        if (req.method === "wallet_getSupportedExecutionPermissions") return {};
+        if (req.method === "wallet_getGrantedExecutionPermissions") return [];
+        throw new ProtocolError(ErrorCodes.UnsupportedMethod, "account cannot issue or revoke execution permissions");
+      }
 
       case "sendTransaction": {
         const tx = req.tx;

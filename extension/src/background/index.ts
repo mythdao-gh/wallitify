@@ -62,7 +62,10 @@ interface TabSession {
   dappOrigins: Map<string, string>;
 }
 
+// Routing keys identify individual runtime ports, not browser tab IDs. A tab
+// can contain multiple frames, each with its own browser-authenticated origin.
 const tabs = new Map<number, TabSession>();
+let nextSessionId = 0;
 
 const walletRouter = createWalletRouter({
   sendToWallet(tabId, corr, req) {
@@ -129,6 +132,7 @@ function emitToDapp(tabId: number, corr: string, event: DappEvent): void {
 const pendingCeremonies = new Map<
   string,
   {
+    sessionId: number;
     resolve: (r: import("@gkgo/wallet-protocol").PasskeyAssertionResult) => void;
     reject: (e: Error) => void;
   }
@@ -140,7 +144,7 @@ const passkeyTransport: PasskeyCeremonyTransport = {
     if (!session) return Promise.reject(new Error("tab session gone"));
     const id = `pk:${Date.now().toString(36)}:${pendingCeremonies.size}`;
     return new Promise((resolve, reject) => {
-      pendingCeremonies.set(id, { resolve, reject });
+      pendingCeremonies.set(id, { sessionId: tabId, resolve, reject });
       session.port.postMessage({ kind: "passkey-ceremony", corr: id, data: req });
       setTimeout(() => {
         if (pendingCeremonies.delete(id))
@@ -163,7 +167,7 @@ const internalWallets = new Map<
 >();
 
 export function registerInternalWallet(
-  manifest: { name: string; capabilities?: { smartAccounts?: boolean } },
+  manifest: { name: string; capabilities?: NonNullable<import("./registry.js").RegisteredWallet["capabilities"]> },
   accounts: string[],
   handler: (req: WalletRequest) => Promise<unknown>,
 ): string {
@@ -214,12 +218,13 @@ const routerDeps: RouterDeps = {
 
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "wallitify-tab") return;
-  const tabId = port.sender?.tab?.id;
-  if (tabId === undefined) return;
+  const senderOrigin = port.sender?.origin;
+  if (port.sender?.tab?.id === undefined || !senderOrigin || !/^https?:\/\//.test(senderOrigin)) return;
+  const tabId = ++nextSessionId;
 
   const session: TabSession = {
     port,
-    pageOrigin: "",
+    pageOrigin: senderOrigin,
     channels: new Map(),
     walletIds: new Map(),
     dappOrigins: new Map(),
@@ -250,15 +255,13 @@ async function handleTabMessage(
     kind?: string;
     corr?: string;
     meta?: unknown;
-    pageOrigin?: string;
     data?: unknown;
   };
   if (typeof m.kind !== "string" || typeof m.corr !== "string") return;
-  if (typeof m.pageOrigin === "string") session.pageOrigin = m.pageOrigin;
 
   if (m.kind === "passkey-result") {
     const pending = pendingCeremonies.get(m.corr);
-    if (!pending) return;
+    if (!pending || pending.sessionId !== tabId) return;
     pendingCeremonies.delete(m.corr);
     const data = m.data as
       | { result?: import("@gkgo/wallet-protocol").PasskeyAssertionResult; error?: string }
@@ -269,6 +272,7 @@ async function handleTabMessage(
     return;
   }
 
+  if ((m.kind === "register" || m.kind === "dapp") && session.channels.has(m.corr)) return;
   switch (m.kind) {
     case "register": {
       const parsed = WalletManifestSchema.safeParse(m.meta);
@@ -287,13 +291,7 @@ async function handleTabMessage(
         name: parsed.data.name,
         ...(parsed.data.icon !== undefined ? { icon: parsed.data.icon } : {}),
         ...(parsed.data.url !== undefined ? { url: parsed.data.url } : {}),
-        ...(parsed.data.capabilities?.smartAccounts !== undefined
-          ? {
-              capabilities: {
-                smartAccounts: parsed.data.capabilities.smartAccounts,
-              },
-            }
-          : {}),
+        ...(parsed.data.capabilities ? { capabilities: parsed.data.capabilities } : {}),
       });
       session.channels.set(m.corr, "wallet");
       session.walletIds.set(m.corr, wallet.id);

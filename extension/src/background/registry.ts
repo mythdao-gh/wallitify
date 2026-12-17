@@ -21,7 +21,7 @@ export interface RegisteredWallet {
   /** Accounts the wallet most recently reported via getAccounts. */
   accounts: string[];
   /** Declared capability flags (UI badges only, never enforcement). */
-  capabilities?: { smartAccounts?: boolean };
+  capabilities?: { smartAccounts?: boolean | undefined; executionPermissions?: boolean | undefined };
 }
 
 export interface WalletRegistryEvents {

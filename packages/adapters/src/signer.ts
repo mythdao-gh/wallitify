@@ -149,6 +149,11 @@ export function signerAdapter(
         return parsed.hash;
       }
 
+      case "executionPermission":
+        if (req.method === "wallet_getSupportedExecutionPermissions") return {};
+        if (req.method === "wallet_getGrantedExecutionPermissions") return [];
+        throw new ProtocolError(ErrorCodes.UnsupportedMethod, "EOA accounts cannot issue execution permissions");
+
       case "switchChain":
         if (opts.chainId !== undefined && req.chainId === opts.chainId)
           return null;

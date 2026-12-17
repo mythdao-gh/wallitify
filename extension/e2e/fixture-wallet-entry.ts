@@ -18,6 +18,12 @@
 import { JsonRpcProvider, keccak256, concat, toUtf8Bytes } from "ethers";
 import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
 import { sphincWalletAdapter } from "@gkgo/wallet-adapters/erc4337";
+import type { WalletManifest, WalletRequest } from "@gkgo/wallet-protocol";
+import { nativeGrantProvider, type GrantedNativeTransfer } from "../../../utils/contract-api/src/core/delegation.js";
+import { nativeManagerBackend } from "../../../utils/contract-api/src/core/native-grant-backend.js";
+import type { Address, Hex } from "../../../utils/contract-api/src/core/types.js";
+
+type Stub = { register: (opts: WalletManifest) => unknown; apiVersion: number };
 
 interface FixtureConfig {
   rpcUrl: string;
@@ -27,12 +33,11 @@ interface FixtureConfig {
   predictedAddress: string;
   secretKey: string;
   publicKey: string;
+  implementation: string;
 }
 
-function waitForApi(cb: (api: { register: (opts: { name: string }) => unknown; apiVersion: number }) => void, deadline: number): void {
-  const w = window as unknown as {
-    wallitify?: { register: (opts: { name: string }) => unknown; apiVersion: number };
-  };
+function waitForApi(cb: (api: Stub) => void, deadline: number): void {
+  const w = window as unknown as { wallitify?: Stub };
   if (w.wallitify && w.wallitify.apiVersion === 1) {
     cb(w.wallitify);
     return;
@@ -71,7 +76,7 @@ waitForApi((api) => {
   if (!config) throw new Error("[fixture] config missing");
   log("config loaded");
 
-  const session = api.register({ name: "SLH-DSA Fixture Wallet" }) as {
+  const session = api.register({ name: "SLH-DSA Fixture Wallet", capabilities: { smartAccounts: true, executionPermissions: true } }) as {
     ack: Promise<{ walletId: string }>;
     port: MessagePort;
   };
@@ -122,6 +127,34 @@ waitForApi((api) => {
     },
     chainId: config.chainId,
     rpc: provider,
+    executionPermission: async (req): Promise<unknown> => {
+      const account = config.predictedAddress as Address;
+      const backend = nativeManagerBackend({
+        account, chainId: `0x${config.chainId.toString(16)}`, manager: account, provider,
+        verifyDeployment: async () => {
+          const slot = "0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50";
+          const beaconWord = await provider.getStorage(account, slot);
+          if (beaconWord.slice(-40).toLowerCase() !== config.beaconAddress.slice(2).toLowerCase()) return false;
+          const impl = await provider.call({ to: config.beaconAddress, data: "0x5c60da1b" });
+          return impl.slice(-40).toLowerCase() === config.implementation.slice(2).toLowerCase();
+        },
+        executeAsAccount: async ({ to, data }) => await adapter({
+          id: `${req.id}:owner`, kind: "sendTransaction", address: account, tx: { to, data },
+        }) as Hex,
+      });
+      const key = `grants:${req.dappOrigin}:${backend.chainId}:${account}`;
+      const list = (): GrantedNativeTransfer[] => JSON.parse(localStorage.getItem(key) ?? "[]");
+      const confirm = (title: string, grant: unknown) => window.confirm(`${title}\nOrigin: ${req.dappOrigin}\n${JSON.stringify(grant, null, 2)}\nGrantor pays grant gas; session pays redemption gas.`);
+      return nativeGrantProvider(req.dappOrigin, backend, {
+        approve: async (_origin, grant) => confirm("Grant execution permission", grant) ? {} : false,
+        confirmAdjustment: async (_origin, grant) => confirm("Approve reduced execution permission", grant),
+        confirmRevocation: async (_origin, grant) => confirm("Revoke execution permission", grant),
+      }, {
+        list: async () => list(),
+        put: async (_origin, grant) => localStorage.setItem(key, JSON.stringify([...list(), grant])),
+        remove: async (_origin, grant) => localStorage.setItem(key, JSON.stringify(list().filter((x) => x.context !== grant.context))),
+      })(req);
+    },
     bundlerClient: {
       async estimateUserOperationGas() {
         // The adapter's SLH gas floors lift these to the real requirements.
@@ -161,20 +194,11 @@ waitForApi((api) => {
   });
 
   session.port.onmessage = (event: MessageEvent) => {
-    const req = event.data as { id?: string; kind?: string; method?: string; params?: unknown[]; address?: string; tx?: unknown; message?: unknown; typedData?: unknown };
+    const req = event.data as WalletRequest;
     if (!req || typeof req.id !== "string") return;
     void (async () => {
       try {
-        const result = await adapter({
-          id: req.id,
-          kind: req.kind,
-          address: req.address,
-          tx: req.tx,
-          message: req.message,
-          typedData: req.typedData,
-          method: req.method,
-          params: req.params,
-        } as never);
+        const result = await adapter(req);
         session.port.postMessage({ id: req.id, result });
       } catch (error) {
         log(`error: ${error instanceof Error ? error.message : String(error)}`);

@@ -85,7 +85,7 @@ async function dispatch(
     } else if (err instanceof Error) {
       response = {
         id: req.id,
-        error: { code: ErrorCodes.InternalError, message: err.message },
+        error: { code: "code" in err && typeof err.code === "number" ? err.code : ErrorCodes.InternalError, message: err.message },
       };
     } else {
       response = {

@@ -27,9 +27,11 @@ interface Harness {
   call: (method: string, params?: unknown[]) => Promise<DappResponse>;
 }
 
-function makeHarness(opts?: { autoApprove?: boolean }): Harness {
+function makeHarness(opts?: { autoApprove?: boolean; executionPermissions?: boolean }): Harness {
   const registry = createRegistry();
-  registry.register({ id: "w1", origin: W1, name: "Wallet One" });
+  registry.register({ id: "w1", origin: W1, name: "Wallet One",
+    capabilities: { executionPermissions: opts?.executionPermissions === true },
+  });
   registry.register({ id: "w2", origin: W2, name: "Wallet Two" });
   registry.setAccounts("w1", [A1]);
   registry.setAccounts("w2", [A2]);
@@ -174,6 +176,28 @@ describe("routeDappRequest", () => {
     const h = makeHarness();
     const res = await h.call("eth_chainId");
     expect(res.result).toBe("0x1");
+  });
+
+  it("dispatches grants to the opted-in wallet with an origin from the channel", async () => {
+    const h = makeHarness({ executionPermissions: true });
+    await h.call("eth_requestAccounts");
+    const params = [{ from: A1, to: A2, chainId: "0x1" }];
+    const res = await h.call("wallet_requestExecutionPermissions", params);
+    expect(res.result).toBe("0xsigned");
+    expect(h.sentToWallet).toEqual([expect.objectContaining({
+      kind: "executionPermission", address: A1, chainId: 1, dappOrigin: DAPP,
+      method: "wallet_requestExecutionPermissions", params,
+    })]);
+  });
+
+  it("does not grant from an unconnected or unsupported account", async () => {
+    const h = makeHarness({ executionPermissions: true });
+    const method = "wallet_requestExecutionPermissions";
+    expect((await h.call(method, [{ from: A1 }])).error?.code).toBe(ErrorCodes.Unauthorized);
+    await h.call("eth_requestAccounts");
+    expect((await h.call(method, [{ from: A2 }])).error?.code).toBe(ErrorCodes.UnsupportedMethod);
+    expect((await h.call(method, [{ from: A1 }, { from: A2 }])).error?.code).toBe(ErrorCodes.InvalidParams);
+    expect(h.sentToWallet).toHaveLength(0);
   });
 
   it("unsupported methods get a 4200", async () => {

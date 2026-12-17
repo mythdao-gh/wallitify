@@ -25,6 +25,9 @@ import { fileURLToPath } from "node:url";
 import { Interface, keccak256, AbiCoder, concat, toBeHex, toUtf8Bytes } from "ethers";
 import type { UserOperation } from "@gkgo/wallet-adapters/erc4337";
 import { getUserOpHash } from "../../../wallitify/packages/adapters/src/erc4337/userop.ts";
+import { encodeRedemption, NATIVE_TRANSFER_PERMISSION, type GrantedNativeTransfer } from "../../../utils/contract-api/src/core/delegation.js";
+import { getAddress } from "ethers";
+import type { Address } from "../../../utils/contract-api/src/core/types.js";
 import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -369,7 +372,13 @@ if (typeof globalThis.Buffer === "undefined") {
     predictedAddress,
     secretKey,
     publicKey,
+    implementation: getAddress(`0x${String(await anvilRpc("eth_call", [{ to: beacon, data: "0x5c60da1b" }, "latest"])).slice(-40)}`),
   });
+  const [worker] = context.serviceWorkers();
+  await (worker ?? await context.waitForEvent("serviceworker")).evaluate(async (chainId) => {
+    const chrome = (globalThis as unknown as { chrome: { storage: { sync: { set(value: unknown): Promise<void> } } } }).chrome;
+    await chrome.storage.sync.set({ config: { chainId } });
+  }, CHAIN_ID);
   await context.route(FIXTURE_URL, async (route) => {
     await route.fulfill({
       contentType: "text/html",
@@ -427,6 +436,10 @@ test("PQ wallet: counterfactual deploy-on-first-op, on-chain SLH-DSA validation,
   walletPage.on("requestfailed", (r) => console.log("[fixture reqfail]", r.url().slice(0, 80), r.failure()?.errorText));
   walletPage.on("console", (m) => { if (m.type() === "error") console.log("[fixture console-err]", m.text().slice(0, 160)); });
   walletPage.on("console", (m) => console.log("[fixture console]", m.type(), m.text().slice(0, 160)));
+  walletPage.on("dialog", (dialog) => {
+    if (dialog.message().includes("Origin: https://dapp.example")) void dialog.accept();
+    else void dialog.dismiss();
+  });
   await walletPage.goto(FIXTURE_URL);
   await walletPage.waitForFunction(
     () => (window as unknown as { __walletId?: string })["__walletId"] !== undefined,
@@ -490,4 +503,27 @@ test("PQ wallet: counterfactual deploy-on-first-op, on-chain SLH-DSA validation,
     "latest",
   ])) as string;
   expect(magic.slice(0, 10).toLowerCase()).toBe(ERC1271_MAGIC);
+
+  const [, session, recipient] = (await anvilRpc("eth_accounts")) as Address[];
+  const block = await anvilRpc("eth_getBlockByNumber", ["latest", false]) as { timestamp: string };
+  const [grant] = await request<GrantedNativeTransfer[]>("wallet_requestExecutionPermissions", [{
+    from: predicted, to: session, chainId: "0x7a69",
+    permission: { type: NATIVE_TRANSFER_PERMISSION, isAdjustmentAllowed: false, data: { recipient, allowance: "0x64" } },
+    rules: [{ type: "expiry", data: { timestamp: Number(BigInt(block.timestamp)) + 600 } }],
+  }]);
+  expect(grant?.from.toLowerCase()).toBe(predicted.toLowerCase());
+  await walletPage.close();
+  const redemption = { from: session, to: grant!.delegationManager, data: encodeRedemption([{ context: grant!.context,
+    calls: [{ target: recipient!, value: 1n, data: "0x" }],
+  }]) };
+  await anvilRpc("eth_call", [redemption, "latest"]);
+  const nonce = await anvilRpc("eth_getTransactionCount", [session, "latest"]);
+  const hash = await anvilRpc("eth_sendTransaction", [{ ...redemption, nonce }]);
+  await expect.poll(() => anvilRpc("eth_getTransactionReceipt", [hash])).toMatchObject({ status: "0x1" });
+  const reopened = await context!.newPage();
+  reopened.on("dialog", (dialog) => void dialog.accept());
+  await reopened.goto(FIXTURE_URL);
+  await expect.poll(() => request<string[]>("eth_accounts")).toContain(predicted.toLowerCase());
+  expect(await request("wallet_revokeExecutionPermission", [{ permissionContext: grant!.context }])).toBeNull();
+  await expect(anvilRpc("eth_call", [redemption, "latest"])).rejects.toThrow();
 });

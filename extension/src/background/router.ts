@@ -9,8 +9,11 @@
  *  - read-only methods: answered from the global RPC client.
  */
 import {
+  AddressSchema,
   ErrorCodes,
+  ExecutionPermissionMethodSchema,
   ProtocolError,
+  type ExecutionPermissionMethod,
   TypedDataSchema,
   nextId,
   type DappRequest,
@@ -156,6 +159,13 @@ async function handle(
   if (method === "wallitify_mintSignature") {
     return handleMintSignature(deps, dappOrigin, params);
   }
+  const delegation = ExecutionPermissionMethodSchema.safeParse(method);
+  if (delegation.success) {
+    if (req.params !== undefined && !Array.isArray(req.params)) {
+      throw new ProtocolError(ErrorCodes.InvalidParams, "Expected array params");
+    }
+    return handleExecutionPermission(deps, dappOrigin, delegation.data, params);
+  }
   if (SIGN_METHODS.has(method)) {
     return handleSign(deps, dappOrigin, method, params);
   }
@@ -166,6 +176,47 @@ async function handle(
     ErrorCodes.UnsupportedMethod,
     `Unsupported method: ${method}`,
   );
+}
+
+async function handleExecutionPermission(
+  deps: RouterDeps, dappOrigin: string, method: ExecutionPermissionMethod, params: unknown[],
+): Promise<unknown> {
+  const discovery = method === "wallet_getSupportedExecutionPermissions";
+  const listing = method === "wallet_getGrantedExecutionPermissions";
+  const issuing = method === "wallet_requestExecutionPermissions";
+  if (params.length !== (discovery || listing ? 0 : 1)) {
+    throw new ProtocolError(ErrorCodes.InvalidParams, "Unexpected permission parameter count");
+  }
+  const input = params[0];
+  if (params.length && (!input || typeof input !== "object" || Array.isArray(input))) {
+    throw new ProtocolError(ErrorCodes.InvalidParams, "Expected a permission object");
+  }
+  const requested = issuing ? (input as { from?: unknown }).from : undefined;
+  if (requested !== undefined && !AddressSchema.safeParse(requested).success) {
+    throw new ProtocolError(ErrorCodes.InvalidParams, "Invalid grantor address");
+  }
+  const accounts = await deps.aggregator.mergedAccounts(dappOrigin);
+  const chosen = requested === undefined
+    ? (accounts.length === 1 ? accounts[0] : undefined)
+    : accounts.find(({ address }) => address.toLowerCase() === String(requested).toLowerCase());
+  // Don't guess which wallet may list or revoke. The v1 route uses a single connected account.
+  if (!chosen) {
+    if (discovery) return {};
+    if (listing && !accounts.length) return [];
+    throw new ProtocolError(ErrorCodes.Unauthorized, "Connect one account or name the connected grantor when requesting a grant");
+  }
+  const wallet = deps.registry.get(chosen.walletId);
+  if (!wallet?.capabilities?.executionPermissions) {
+    if (discovery) return {};
+    if (listing) return [];
+    throw new ProtocolError(ErrorCodes.UnsupportedMethod, "Wallet has no execution permission handler");
+  }
+  const ch = deps.walletChannel(wallet.id);
+  if (!ch) throw new ProtocolError(ErrorCodes.Disconnected, "Wallet channel unavailable");
+  const { chainId } = await deps.getConfig();
+  return deps.walletRouter.sendWalletRequest(ch.tabId, ch.corr, {
+    id: nextId(), kind: "executionPermission", address: chosen.address, chainId, dappOrigin, method, params,
+  });
 }
 
 async function handleConnect(

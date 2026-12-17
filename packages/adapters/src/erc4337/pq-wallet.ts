@@ -106,7 +106,7 @@ export function sphincWalletAdapter(
  * pubkey — the owner signs the userOpHash with that key.
  */
 export function cellAdapter(
-  opts: Omit<SmartWalletOptions, "ownerSignatureFormat" | "gasFloors" | "account"> & {
+  opts: Omit<SmartWalletOptions, "ownerSignatureFormat" | "gasFloors" | "account" | "executionPermission"> & {
     account: {
       pubkey: string;
       address: string;
@@ -118,8 +118,9 @@ export function cellAdapter(
   const pubkey = require32BytePubkey(opts.account.pubkey);
   const newCellSelector = "0x" + keccak256(toUtf8Bytes("newCellProxy(bytes)")).slice(2, 10);
   const factoryData = coder.encode(["bytes"], [pubkey]);
+  const { executionPermission: _disabled, ...cellOptions } = opts as typeof opts & Pick<SmartWalletOptions, "executionPermission">;
   const full: SmartWalletOptions = {
-    ...opts,
+    ...cellOptions,
     ownerSignatureFormat: "raw",
     gasFloors: SLHDSA_128S_GAS_FLOORS,
     account: {

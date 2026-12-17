@@ -11,13 +11,15 @@
  * The SDK talks to window.wallitify (the extension's in-page stub). If the
  * extension is not installed, registerWallet rejects after a short timeout.
  */
-import type { WalletRequest } from "@gkgo/wallet-protocol";
+import type { WalletManifest, WalletRequest } from "@gkgo/wallet-protocol";
+type Registration = Pick<WalletManifest, "name" | "icon" | "url" | "capabilities">;
 import { serveSession, type Session, type SessionOptions } from "./session.js";
 
 export interface RegisterOptions extends SessionOptions {
   name: string;
   icon?: string;
   url?: string;
+  capabilities?: Registration["capabilities"];
   /** Handle wallet requests. See docs/WALLET_API.md. */
   handler: (req: WalletRequest) => Promise<unknown>;
   /** How long to wait for the stub to appear, in ms (default 2000). */
@@ -26,7 +28,7 @@ export interface RegisterOptions extends SessionOptions {
 
 interface StubApi {
   apiVersion: number;
-  register(meta: { name: string; icon?: string; url?: string }): {
+  register(meta: Registration): {
     port: MessagePort;
     ack: Promise<{ walletId: string }>;
     close(): void;
@@ -80,11 +82,12 @@ export async function registerWallet(
   options: RegisterOptions,
 ): Promise<RegisteredWallet> {
   const stub = await waitForStub(options.timeoutMs ?? 2000);
-  const meta: { name: string; icon?: string; url?: string } = {
+  const meta: Registration = {
     name: options.name,
   };
   if (options.icon !== undefined) meta.icon = options.icon;
   if (options.url !== undefined) meta.url = options.url;
+  if (options.capabilities !== undefined) meta.capabilities = options.capabilities;
 
   const handle = stub.register(meta);
   const session = serveSession(handle.port, options.handler, {

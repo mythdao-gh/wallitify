@@ -214,6 +214,7 @@ describe("smartWalletAdapter", () => {
           { name: "value", type: "uint256" },
         ],
       },
+      primaryType: "TransferWithAuthorization",
       message: { from: SMART, to: TARGET, value: 5 },
     };
     const sig = (await adapter({

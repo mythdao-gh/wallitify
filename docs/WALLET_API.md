@@ -13,6 +13,7 @@ interface WalletManifest {
   url?: string;              // informational homepage
   capabilities?: {           // optional flags; UI badges only, never enforcement
     smartAccounts?: boolean; // accounts are ERC-4337 smart accounts
+    executionPermissions?: boolean; // accepts executionPermission messages
   };
 }
 
@@ -65,6 +66,16 @@ If the extension handed you a reverse port at ack time, it delivers:
 | `permissionRevoked` | `{ dappOrigin, accounts }` — a dapp's grants were revoked  |
 | `chainChanged`      | `{ chainId }` — the merged provider's active chain changed |
 | `disconnect`        | Extension is tearing your session down                     |
+
+## Execution permissions (ERC-7715)
+
+Opt in with `capabilities.executionPermissions: true`. The `executionPermission` request
+includes `method`, `params`, `address`, `chainId`, and the browser-observed `dappOrigin`.
+The flag enables routing, not authorization. The wallet verifies the deployment and
+prompts before granting or revoking. Connect one account for discovery, listing, and
+revocation; a grant request can select a connected account via `from`. A wallet can use
+`nativeGrantProvider` and `nativeManagerBackend` from contract-api with its own UI and
+origin-scoped storage. Disconnecting a dApp does not revoke on-chain grants.
 
 ## Smart accounts (ERC-4337)
 

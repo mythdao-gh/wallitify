@@ -55,9 +55,25 @@ export const SignatureSchemeSchema = z.enum([
 ]);
 export type SignatureScheme = z.infer<typeof SignatureSchemeSchema>;
 
+export const ExecutionPermissionMethodSchema = z.enum([
+  "wallet_getSupportedExecutionPermissions",
+  "wallet_requestExecutionPermissions",
+  "wallet_getGrantedExecutionPermissions",
+  "wallet_revokeExecutionPermission",
+]);
+export type ExecutionPermissionMethod = z.infer<typeof ExecutionPermissionMethodSchema>;
+
 /** Requests the extension sends TO a wallet. */
 export const WalletRequestSchema = z.discriminatedUnion("kind", [
   z.object({ id: z.string(), kind: z.literal("getAccounts") }),
+  z.object({
+    id: z.string(), kind: z.literal("executionPermission"),
+    address: AddressSchema,
+    dappOrigin: z.string(),
+    chainId: z.number().int().positive(),
+    method: ExecutionPermissionMethodSchema,
+    params: z.array(z.unknown()),
+  }),
   z.object({
     id: z.string(),
     kind: z.literal("mintSignature"),
@@ -158,6 +174,7 @@ export const WalletManifestSchema = z.object({
     .object({
       /** Accounts are ERC-4337 smart accounts (may be counterfactual). */
       smartAccounts: z.boolean().optional(),
+      executionPermissions: z.boolean().optional(),
     })
     .optional(),
 });

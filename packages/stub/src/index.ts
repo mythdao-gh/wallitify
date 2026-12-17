@@ -24,6 +24,7 @@ export interface WalletRegistrationMeta {
   name: string;
   icon?: string;
   url?: string;
+  capabilities?: { smartAccounts?: boolean; executionPermissions?: boolean };
 }
 
 /** Wallet-side session handle returned by window.wallitify.register(). */
@@ -71,6 +72,7 @@ function install(): void {
       const cleanMeta: WalletRegistrationMeta = { name: meta.name };
       if (meta.icon !== undefined) cleanMeta.icon = meta.icon;
       if (meta.url !== undefined) cleanMeta.url = meta.url;
+      if (meta.capabilities !== undefined) cleanMeta.capabilities = meta.capabilities;
 
       let ackResolve!: (v: { walletId: string }) => void;
       let ackReject!: (e: unknown) => void;
