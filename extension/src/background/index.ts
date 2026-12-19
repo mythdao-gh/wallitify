@@ -21,7 +21,7 @@ import {
   type WalletRequest,
   type DappRequest,
   type DappEvent,
-} from "@gkgo/wallet-protocol";
+} from "@mythdao/wallet-protocol";
 import { createRegistry } from "./registry.js";
 import { chromePermissionStore } from "./permissions.js";
 import { createAggregator } from "./aggregator.js";
@@ -133,7 +133,7 @@ const pendingCeremonies = new Map<
   string,
   {
     sessionId: number;
-    resolve: (r: import("@gkgo/wallet-protocol").PasskeyAssertionResult) => void;
+    resolve: (r: import("@mythdao/wallet-protocol").PasskeyAssertionResult) => void;
     reject: (e: Error) => void;
   }
 >();
@@ -264,7 +264,7 @@ async function handleTabMessage(
     if (!pending || pending.sessionId !== tabId) return;
     pendingCeremonies.delete(m.corr);
     const data = m.data as
-      | { result?: import("@gkgo/wallet-protocol").PasskeyAssertionResult; error?: string }
+      | { result?: import("@mythdao/wallet-protocol").PasskeyAssertionResult; error?: string }
       | undefined;
     if (data?.error) pending.reject(new Error(data.error));
     else if (data?.result) pending.resolve(data.result);

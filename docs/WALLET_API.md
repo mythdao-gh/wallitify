@@ -82,10 +82,10 @@ origin-scoped storage. Disconnecting a dApp does not revoke on-chain grants.
 Wallets backed by smart accounts register identically — set
 `capabilities.smartAccounts: true` so the approval UI can badge them and
 warn about counterfactual deployment. Build the handler with
-[@gkgo/wallet-adapters](../packages/adapters):
+[@mythdao/wallet-adapters](../packages/adapters):
 
 ```ts
-import { signerAdapter, smartWalletAdapter } from "@gkgo/wallet-adapters";
+import { signerAdapter, smartWalletAdapter } from "@mythdao/wallet-adapters";
 
 const handler = smartWalletAdapter({
   owner: signerAdapter({ accounts: [fromEthersWallet(key)] }),
@@ -103,7 +103,7 @@ Chains need a bundler configured in the extension's options page
 ## Using the SDK (recommended)
 
 ```ts
-import { registerWallet, getSigner, getProvider } from "@gkgo/wallet-sdk";
+import { registerWallet, getSigner, getProvider } from "@mythdao/wallet-sdk";
 
 const { session, walletId } = await registerWallet({
   name: "My Wallet",
@@ -114,7 +114,7 @@ const { session, walletId } = await registerWallet({
 });
 
 // Optional ethers adapters for YOUR side (custody stays with you):
-import { requestOverPort } from "@gkgo/wallet-sdk";
+import { requestOverPort } from "@mythdao/wallet-sdk";
 const request = requestOverPort(session.port);
 const signer = getSigner(request, "0xYourAddress"); // ethers.Signer
 ```

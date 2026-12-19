@@ -3,9 +3,9 @@
 Goal: web wallets can expose **smart accounts** through Wallitify. The
 translation from a Wallitify `WalletRequest` to ERC-4337 data structures
 (`PackedUserOperation`, bundler/paymaster RPC) lives in a **new standalone
-package, `@gkgo/wallet-adapters`**, alongside the existing signer→wallet
-adapter that moves out of `@gkgo/sdk`. All publishable packages migrate from
-`@wallitify/*` to the **`@gkgo/*` scope**.
+package, `@mythdao/wallet-adapters`**, alongside the existing signer→wallet
+adapter that moves out of `@mythdao/sdk`. All publishable packages migrate from
+`@wallitify/*` to the **`@mythdao/*` scope**.
 
 ---
 
@@ -120,19 +120,19 @@ into the package and becomes reusable.
 
 | Old                    | New                               | Published?                                  |
 | ---------------------- | --------------------------------- | ------------------------------------------- |
-| `@wallitify/protocol`  | `@gkgo/wallet-protocol`           | yes                                         |
-| `@wallitify/stub`      | `@gkgo/wallet-stub`               | yes                                         |
-| `@wallitify/sdk`       | `@gkgo/wallet-sdk`                | yes                                         |
-| —                      | **`@gkgo/wallet-adapters`** (new) | yes                                         |
-| `@wallitify/extension` | `@gkgo/extension`                 | no (`private: true`; an app, not a library) |
-| `@wallitify/example-*` | `@gkgo/example-*`                 | no                                          |
+| `@wallitify/protocol`  | `@mythdao/wallet-protocol`           | yes                                         |
+| `@wallitify/stub`      | `@mythdao/wallet-stub`               | yes                                         |
+| `@wallitify/sdk`       | `@mythdao/wallet-sdk`                | yes                                         |
+| —                      | **`@mythdao/wallet-adapters`** (new) | yes                                         |
+| `@wallitify/extension` | `@mythdao/extension`                 | no (`private: true`; an app, not a library) |
+| `@wallitify/example-*` | `@mythdao/example-*`                 | no                                          |
 
 Why the `wallet-` prefix inside `@gkgo`: the scope is shared across projects,
 so package names stay self-describing.
 
-### 3.2 New package: `@gkgo/wallet-adapters`
+### 3.2 New package: `@mythdao/wallet-adapters`
 
-Pure TypeScript, depends only on `ethers` + `@gkgo/wallet-protocol`. Exports:
+Pure TypeScript, depends only on `ethers` + `@mythdao/wallet-protocol`. Exports:
 
 ```ts
 // signer → wallet (MOVED from sdk/ethers.ts logic, generalized)
@@ -195,13 +195,13 @@ existing `sendTransaction`/`signMessage`/`signTypedData` kinds. Two additions:
 
 ### Phase A — Scope migration (mechanical, no behavior change)
 
-- Rename all `packages/*` to `@gkgo/*`; update every import, README, and doc.
+- Rename all `packages/*` to `@mythdao/*`; update every import, README, and doc.
 - Add `publishConfig.access = "public"` to the four libraries; keep examples/
   extension private.
 - Acceptance: full workspace green (tsc, vitest, svelte-check, e2e) with zero
   `@wallitify` strings outside changelogs/history.
 
-### Phase B — `@gkgo/wallet-adapters`: signer adapter extraction
+### Phase B — `@mythdao/wallet-adapters`: signer adapter extraction
 
 - Move the handler logic from `sdk/src/ethers.ts` into
   `signerAdapter`; sdk re-exports it for compatibility (deprecated path).

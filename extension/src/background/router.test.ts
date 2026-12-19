@@ -11,7 +11,7 @@ import {
   type DappRequest,
   type DappResponse,
   type WalletRequest,
-} from "@gkgo/wallet-protocol";
+} from "@mythdao/wallet-protocol";
 
 const A1 = "0x1111111111111111111111111111111111111111";
 const A2 = "0x2222222222222222222222222222222222222222";

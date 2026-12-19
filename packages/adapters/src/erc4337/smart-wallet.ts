@@ -14,7 +14,7 @@ import {
   ProtocolError,
   type TransactionLike,
   type WalletRequest,
-} from "@gkgo/wallet-protocol";
+} from "@mythdao/wallet-protocol";
 import {
   ENTRYPOINT_V08,
   getUserOpHash,

@@ -12,7 +12,7 @@ import {
   ProtocolError,
   type WalletRequest,
   type WalletResponse,
-} from "@gkgo/wallet-protocol";
+} from "@mythdao/wallet-protocol";
 
 /** Flush the async port pump. */
 function flush(): Promise<void> {

@@ -1,7 +1,7 @@
 /**
  * Built-in AutoLift Cell wallet (T-8.9): a wallitify-internal wallet (registered
  * in-process — extension pages can't host the stub) whose account is an autolift
- * `Cell` smart account via @gkgo/wallet-adapters' cellAdapter.
+ * `Cell` smart account via @mythdao/wallet-adapters' cellAdapter.
  *
  * - Key custody: an SLH-DSA-SHA2-128s seed in chrome.storage.local (OQ-8: v1 is
  *   extension-local; hardware custody is deferred).
@@ -11,8 +11,8 @@
  *   wallitify mintSignature scheme "slh-dsa-sha2-128s".
  */
 
-import { type WalletRequest } from "@gkgo/wallet-protocol";
-import { cellAdapter, predictCellAddress } from "@gkgo/wallet-adapters/erc4337";
+import { type WalletRequest } from "@mythdao/wallet-protocol";
+import { cellAdapter, predictCellAddress } from "@mythdao/wallet-adapters/erc4337";
 import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
 import { JsonRpcProvider, Wallet, keccak256, toUtf8Bytes } from "ethers";
 import { CELL_PROXY_CREATION_CODE } from "./autolift-artifacts.js";

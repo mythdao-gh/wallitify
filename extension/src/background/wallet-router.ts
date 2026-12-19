@@ -8,7 +8,7 @@ import {
   ProtocolError,
   type WalletRequest,
   type WalletResponse,
-} from "@gkgo/wallet-protocol";
+} from "@mythdao/wallet-protocol";
 
 export const WALLET_REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
 

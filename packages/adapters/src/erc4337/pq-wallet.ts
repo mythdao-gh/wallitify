@@ -81,7 +81,7 @@ export function sphincWalletAdapter(
       beaconAddress: string;
     };
   },
-): (req: import("@gkgo/wallet-protocol").WalletRequest) => Promise<unknown> {
+): (req: import("@mythdao/wallet-protocol").WalletRequest) => Promise<unknown> {
   const pubkey = require32BytePubkey(opts.account.pubkey);
   const factoryData = coder.encode(["bytes", "uint256"], [pubkey, 0]);
   // selector for construct(bytes,uint256)
@@ -114,7 +114,7 @@ export function cellAdapter(
       storeAddress: string;
     };
   },
-): (req: import("@gkgo/wallet-protocol").WalletRequest) => Promise<unknown> {
+): (req: import("@mythdao/wallet-protocol").WalletRequest) => Promise<unknown> {
   const pubkey = require32BytePubkey(opts.account.pubkey);
   const newCellSelector = "0x" + keccak256(toUtf8Bytes("newCellProxy(bytes)")).slice(2, 10);
   const factoryData = coder.encode(["bytes"], [pubkey]);

@@ -10,7 +10,7 @@ import {
   type WalletRequest,
   type WalletResponse,
   type WalletEvent,
-} from "@gkgo/wallet-protocol";
+} from "@mythdao/wallet-protocol";
 
 export type WalletHandler = (req: WalletRequest) => Promise<unknown>;
 

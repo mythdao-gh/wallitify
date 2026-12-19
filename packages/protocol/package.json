@@ -1,5 +1,5 @@
 {
-  "name": "@gkgo/wallet-protocol",
+  "name": "@mythdao/wallet-protocol",
   "version": "0.0.1",
   "description": "Shared, versioned wire protocol schemas for Wallitify.",
   "type": "module",

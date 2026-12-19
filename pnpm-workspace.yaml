@@ -2,6 +2,9 @@ packages:
   - "packages/*"
   - "extension"
   - "examples/*"
+# @mythdao/* eth-utils packages come from pinned git commits (subdirectories).
+blockExoticSubdeps: false
+
 allowBuilds:
   esbuild: true
   '@railgun-community/wallet': true

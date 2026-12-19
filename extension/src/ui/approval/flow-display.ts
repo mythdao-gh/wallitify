@@ -16,7 +16,7 @@ import {
   isPlaceholder,
   type Flow,
   type FlowExpr,
-} from "@gkgo/flow-encoding";
+} from "@mythdao/flow-encoding";
 import { formatTypedData, type DisplayRow } from "./signing-display";
 
 export interface FlowDisplayOptions {

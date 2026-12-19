@@ -17,8 +17,8 @@
  */
 import { JsonRpcProvider, keccak256, concat, toUtf8Bytes } from "ethers";
 import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
-import { sphincWalletAdapter } from "@gkgo/wallet-adapters/erc4337";
-import type { WalletManifest, WalletRequest } from "@gkgo/wallet-protocol";
+import { sphincWalletAdapter } from "@mythdao/wallet-adapters/erc4337";
+import type { WalletManifest, WalletRequest } from "@mythdao/wallet-protocol";
 import { nativeGrantProvider, type GrantedNativeTransfer } from "../../../utils/contract-api/src/core/delegation.js";
 import { nativeManagerBackend } from "../../../utils/contract-api/src/core/native-grant-backend.js";
 import type { Address, Hex } from "../../../utils/contract-api/src/core/types.js";

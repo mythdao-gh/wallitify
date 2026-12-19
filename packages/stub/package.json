@@ -1,5 +1,5 @@
 {
-  "name": "@gkgo/wallet-stub",
+  "name": "@mythdao/wallet-stub",
   "version": "0.0.1",
   "description": "Dependency-free in-page stub: registration API + injected provider shell, MessagePort-based.",
   "type": "module",

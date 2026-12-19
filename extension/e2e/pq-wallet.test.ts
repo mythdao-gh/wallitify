@@ -23,7 +23,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Interface, keccak256, AbiCoder, concat, toBeHex, toUtf8Bytes } from "ethers";
-import type { UserOperation } from "@gkgo/wallet-adapters/erc4337";
+import type { UserOperation } from "@mythdao/wallet-adapters/erc4337";
 import { getUserOpHash } from "../../../wallitify/packages/adapters/src/erc4337/userop.ts";
 import { encodeRedemption, NATIVE_TRANSFER_PERMISSION, type GrantedNativeTransfer } from "../../../utils/contract-api/src/core/delegation.js";
 import { getAddress } from "ethers";

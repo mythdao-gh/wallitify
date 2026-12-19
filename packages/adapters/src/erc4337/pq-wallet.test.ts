@@ -15,7 +15,7 @@ import {
 } from "./pq-wallet.js";
 import { ENTRYPOINT_V08, getUserOpHash, type UserOperation } from "./userop.js";
 import type { BundlerClient } from "./bundler.js";
-import { ErrorCodes } from "@gkgo/wallet-protocol";
+import { ErrorCodes } from "@mythdao/wallet-protocol";
 
 /**
  * PQ smart-account adapters (master plan §6.5): the owner handler here stands in

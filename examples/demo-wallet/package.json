@@ -1,15 +1,15 @@
 {
-  "name": "@gkgo/example-demo-wallet",
+  "name": "@mythdao/example-demo-wallet",
   "private": true,
   "version": "0.0.1",
-  "description": "Demo Svelte web wallet using @gkgo/wallet-sdk with ethers under the hood.",
+  "description": "Demo Svelte web wallet using @mythdao/wallet-sdk with ethers under the hood.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build"
   },
   "dependencies": {
-    "@gkgo/wallet-sdk": "workspace:*",
+    "@mythdao/wallet-sdk": "workspace:*",
     "ethers": "^6.13.0"
   },
   "devDependencies": {

@@ -7,7 +7,7 @@ import { smartWalletAdapter } from "./smart-wallet.js";
 import { ENTRYPOINT_V08, getUserOpHash, type UserOperation } from "./userop.js";
 import type { BundlerClient } from "./bundler.js";
 import type { PaymasterClient } from "./paymaster.js";
-import { ErrorCodes } from "@gkgo/wallet-protocol";
+import { ErrorCodes } from "@mythdao/wallet-protocol";
 
 const OWNER_KEY =
   "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";

@@ -206,7 +206,7 @@ importers:
 
   examples/demo-wallet:
     dependencies:
-      '@gkgo/wallet-sdk':
+      '@mythdao/wallet-sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
       ethers:
@@ -228,16 +228,16 @@ importers:
 
   extension:
     dependencies:
-      '@gkgo/ext-build':
-        specifier: file:../../utils/extbuild
-        version: file:../utils/extbuild
-      '@gkgo/flow-encoding':
-        specifier: file:../../utils/encoding
-        version: file:../utils/encoding
-      '@gkgo/wallet-adapters':
+      '@mythdao/ext-build':
+        specifier: github:mythdao-gh/eth-utils#62bf7f46730d8123916250e81458468995f516b1&path:/extbuild
+        version: https://codeload.github.com/mythdao-gh/eth-utils/tar.gz/62bf7f46730d8123916250e81458468995f516b1#path:/extbuild
+      '@mythdao/flow-encoding':
+        specifier: github:mythdao-gh/eth-utils#62bf7f46730d8123916250e81458468995f516b1&path:/encoding
+        version: https://codeload.github.com/mythdao-gh/eth-utils/tar.gz/62bf7f46730d8123916250e81458468995f516b1#path:/encoding
+      '@mythdao/wallet-adapters':
         specifier: workspace:*
         version: link:../packages/adapters
-      '@gkgo/wallet-protocol':
+      '@mythdao/wallet-protocol':
         specifier: workspace:*
         version: link:../packages/protocol
       ethers:
@@ -280,7 +280,7 @@ importers:
 
   packages/adapters:
     dependencies:
-      '@gkgo/wallet-protocol':
+      '@mythdao/wallet-protocol':
         specifier: workspace:*
         version: link:../protocol
       ethers:
@@ -315,10 +315,10 @@ importers:
 
   packages/sdk:
     dependencies:
-      '@gkgo/wallet-adapters':
+      '@mythdao/wallet-adapters':
         specifier: workspace:*
         version: link:../adapters
-      '@gkgo/wallet-protocol':
+      '@mythdao/wallet-protocol':
         specifier: workspace:*
         version: link:../protocol
       ethers:
@@ -703,13 +703,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@gkgo/ext-build@file:../utils/extbuild':
-    resolution: {directory: ../utils/extbuild, type: directory}
-    hasBin: true
-
-  '@gkgo/flow-encoding@file:../utils/encoding':
-    resolution: {directory: ../utils/encoding, type: directory}
-
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
 
@@ -731,6 +724,15 @@ packages:
 
   '@ktibow/iconset-material-symbols@0.0.1764827375':
     resolution: {integrity: sha512-D5r08cbHpLn+G2G03Zj3nV0afQpS/IV4kD0g7rDHpU4k7tC/CUt6+PbddKISTWz8u+SRPQNaR5cZU0e9IlUoWg==}
+
+  '@mythdao/ext-build@https://codeload.github.com/mythdao-gh/eth-utils/tar.gz/62bf7f46730d8123916250e81458468995f516b1#path:/extbuild':
+    resolution: {gitHosted: true, integrity: sha512-CzZM8s2TUhRVUWBeJAsaPy/9ElHauZOd76uLTQc25ls7l32+CrMwiNbXvmYArQHoC8JAJ1B4RgOuci1kIkF8kA==, path: /extbuild, tarball: https://codeload.github.com/mythdao-gh/eth-utils/tar.gz/62bf7f46730d8123916250e81458468995f516b1}
+    version: 0.0.1
+    hasBin: true
+
+  '@mythdao/flow-encoding@https://codeload.github.com/mythdao-gh/eth-utils/tar.gz/62bf7f46730d8123916250e81458468995f516b1#path:/encoding':
+    resolution: {gitHosted: true, integrity: sha512-CzZM8s2TUhRVUWBeJAsaPy/9ElHauZOd76uLTQc25ls7l32+CrMwiNbXvmYArQHoC8JAJ1B4RgOuci1kIkF8kA==, path: /encoding, tarball: https://codeload.github.com/mythdao-gh/eth-utils/tar.gz/62bf7f46730d8123916250e81458468995f516b1}
+    version: 0.0.1
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     resolution: {integrity: sha512-oTXEIha4SsuXdTA4Iyskj0kpdx2yVXdhd75c2v3xGrHFfVMsbhTPZU/nMPL4sWKo4pBHm3aucLaqGlF696dTyQ==}
@@ -2136,15 +2138,6 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@gkgo/ext-build@file:../utils/extbuild': {}
-
-  '@gkgo/flow-encoding@file:../utils/encoding':
-    dependencies:
-      ethers: 6.17.0
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
-
   '@iconify/types@2.0.0': {}
 
   '@jridgewell/gen-mapping@0.3.13':
@@ -2169,6 +2162,15 @@ snapshots:
   '@ktibow/iconset-material-symbols@0.0.1764827375':
     dependencies:
       '@iconify/types': 2.0.0
+
+  '@mythdao/ext-build@https://codeload.github.com/mythdao-gh/eth-utils/tar.gz/62bf7f46730d8123916250e81458468995f516b1#path:/extbuild': {}
+
+  '@mythdao/flow-encoding@https://codeload.github.com/mythdao-gh/eth-utils/tar.gz/62bf7f46730d8123916250e81458468995f516b1#path:/encoding':
+    dependencies:
+      ethers: 6.17.0
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true

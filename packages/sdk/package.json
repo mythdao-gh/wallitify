@@ -1,5 +1,5 @@
 {
-  "name": "@gkgo/wallet-sdk",
+  "name": "@mythdao/wallet-sdk",
   "version": "0.0.1",
   "description": "Wallet-side SDK: register with Wallitify and vend ethers providers/signers.",
   "type": "module",
@@ -15,8 +15,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@gkgo/wallet-adapters": "workspace:*",
-    "@gkgo/wallet-protocol": "workspace:*",
+    "@mythdao/wallet-adapters": "workspace:*",
+    "@mythdao/wallet-protocol": "workspace:*",
     "ethers": "^6.13.0"
   },
   "devDependencies": {

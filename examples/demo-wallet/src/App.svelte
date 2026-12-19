@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { Wallet } from "ethers";
-  import { registerWallet } from "@gkgo/wallet-sdk";
-  import { signerAdapter, fromEthersWallet } from "@gkgo/wallet-sdk";
+  import { registerWallet } from "@mythdao/wallet-sdk";
+  import { signerAdapter, fromEthersWallet } from "@mythdao/wallet-sdk";
 
   // Demo wallet: one random key. NEVER do this in a real wallet.
   const demoWallet = Wallet.createRandom();
@@ -15,7 +15,7 @@
   let log = $state<string[]>([]);
 
   onMount(() => {
-    log = [...log, "handler: signerAdapter (from @gkgo/wallet-adapters)"];
+    log = [...log, "handler: signerAdapter (from @mythdao/wallet-adapters)"];
     registerWallet({ name: "Demo Svelte Wallet", handler })
       .then(({ walletId: id }) => {
         walletId = id;

@@ -15,7 +15,7 @@ import {
   ProtocolError,
   type PasskeyAssertionRequest,
   type PasskeyAssertionResult,
-} from "@gkgo/wallet-protocol";
+} from "@mythdao/wallet-protocol";
 
 /** host == rpId or host is a subdomain of rpId (WebAuthn registrable-domain rule). */
 export function rpIdMatchesOrigin(rpId: string, origin: string): boolean {

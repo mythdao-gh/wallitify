@@ -1,6 +1,6 @@
 <script lang="ts">
   /** Renders a GKE1 flow (template or resolved) for approval review. */
-  import type { Flow } from "@gkgo/flow-encoding";
+  import type { Flow } from "@mythdao/flow-encoding";
   import { formatFlow, chainName } from "./flow-display";
 
   interface Props {

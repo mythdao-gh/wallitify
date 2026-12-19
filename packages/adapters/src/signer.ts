@@ -19,7 +19,7 @@ import {
   ProtocolError,
   type TransactionLike,
   type WalletRequest,
-} from "@gkgo/wallet-protocol";
+} from "@mythdao/wallet-protocol";
 
 /** Minimal signing surface an account must provide. */
 export interface SignerAccount {

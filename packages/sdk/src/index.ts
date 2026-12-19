@@ -18,7 +18,7 @@ export {
   WallitifySigner,
   type SessionRequest,
 } from "./ethers.js";
-// Re-exported from @gkgo/wallet-adapters: the signer->wallet translation
+// Re-exported from @mythdao/wallet-adapters: the signer->wallet translation
 // layer now lives there; these stay for backward compatibility.
 export {
   signerAdapter,
@@ -26,5 +26,5 @@ export {
   rpcProvider,
   type SignerAccount,
   type SignerAdapterOptions,
-} from "@gkgo/wallet-adapters";
-export type { WalletRequest, WalletEvent } from "@gkgo/wallet-protocol";
+} from "@mythdao/wallet-adapters";
+export type { WalletRequest, WalletEvent } from "@mythdao/wallet-protocol";

@@ -21,7 +21,7 @@ import {
   type DappEvent,
   type WalletRequest,
   type TransactionLike,
-} from "@gkgo/wallet-protocol";
+} from "@mythdao/wallet-protocol";
 import type { WalletRegistry } from "./registry.js";
 import type { PermissionStore } from "./permissions.js";
 import type { Aggregator, MergedAccount } from "./aggregator.js";
