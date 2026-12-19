@@ -27,7 +27,7 @@ import {
   passkeyChallenge,
   renderStatementTemplate,
   keccak256 as v2Keccak,
-} from "../../../utils/contract-api/src/funds-data-v2.ts";
+} from "@mythdao/contract-api/src/funds-data-v2.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const EXTENSION_PATH = path.resolve(__dirname, "../dist");

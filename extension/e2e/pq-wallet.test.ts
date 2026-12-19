@@ -25,9 +25,9 @@ import { fileURLToPath } from "node:url";
 import { Interface, keccak256, AbiCoder, concat, toBeHex, toUtf8Bytes } from "ethers";
 import type { UserOperation } from "@mythdao/wallet-adapters/erc4337";
 import { getUserOpHash } from "../../../wallitify/packages/adapters/src/erc4337/userop.ts";
-import { encodeRedemption, NATIVE_TRANSFER_PERMISSION, type GrantedNativeTransfer } from "../../../utils/contract-api/src/core/delegation.js";
+import { encodeRedemption, NATIVE_TRANSFER_PERMISSION, type GrantedNativeTransfer } from "@mythdao/contract-api";
 import { getAddress } from "ethers";
-import type { Address } from "../../../utils/contract-api/src/core/types.js";
+import type { Address } from "@mythdao/contract-api";
 import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
