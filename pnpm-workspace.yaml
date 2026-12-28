@@ -2,7 +2,7 @@ packages:
   - "packages/*"
   - "extension"
   - "examples/*"
-# @mythdao/* eth-utils packages come from pinned git commits (subdirectories).
+# @mythdao/* packages come from pinned commits of their own repos.
 blockExoticSubdeps: false
 
 allowBuilds:

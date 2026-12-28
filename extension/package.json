@@ -15,8 +15,8 @@
     "@mythdao/wallet-protocol": "workspace:*",
     "ethers": "^6.17.0",
     "m3-svelte": "^7.2.1",
-    "@mythdao/flow-encoding": "github:mythdao-gh/eth-utils#1c3f5a4af06113b12175604cd84f32d762c74f5b&path:/encoding",
-    "@mythdao/ext-build": "github:mythdao-gh/eth-utils#1c3f5a4af06113b12175604cd84f32d762c74f5b&path:/extbuild"
+    "@mythdao/flow-encoding": "github:mythdao-gh/encoding#044665dddbbf81259189dde3d7a66658c9d7faf6",
+    "@mythdao/ext-build": "github:mythdao-gh/extbuild#2a7d4ac5c574c58c87683e5ca5559a7acb5c0f74"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^3.0.0",
@@ -29,7 +29,7 @@
     "vite": "^8.3.5",
     "vitest": "^3.0.0",
     "rolldown": "^1.2.16",
-    "@mythdao/contract-api": "github:mythdao-gh/eth-utils#1c3f5a4af06113b12175604cd84f32d762c74f5b&path:/contract-api",
+    "@mythdao/contract-api": "github:mythdao-gh/contract-api#4eab4339fedc9161b74741c96379ad864d01a1dd",
     "ethers": "^6.17.0"
   },
   "private": true
